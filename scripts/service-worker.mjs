@@ -4,7 +4,7 @@ export function runServiceWorker(scope, config) {
 	const root = new URL(scope.registration.scope);
 	const prefix = `ingredient-inspector-static-v1:${root.href}:`;
 	const cacheName = prefix + config.version;
-	// Pages redirects /index.html to /. Fetch the canonical URL, keeping
+	// The static host redirects /index.html to /. Fetch the canonical URL, keeping
 	// the build-time digest of index.html and refusing all redirects.
 	const shell = root.href;
 	const assetUrl = (path) =>

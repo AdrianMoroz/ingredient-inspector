@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-// Apply the exact checked-in Pages header rules to production preview tests.
+// Apply the exact checked-in Workers Static Assets header rules to the lookup-enabled test fixture.
 // Only these simple path patterns are supported; fail on unknown syntax.
-export function parsePagesHeaders(source) {
+export function parseStaticHeaders(source) {
 	const rules = [];
 	let rule;
 	for (const raw of source.split(/\r?\n/)) {
@@ -11,7 +11,7 @@ export function parsePagesHeaders(source) {
 		if (!line || line.startsWith("#")) continue;
 		if (!/^\s/.test(raw)) {
 			if (!/^\/(?:[a-zA-Z0-9._/-]*\*?|)$/.test(line))
-				throw new Error("Unsupported Pages path pattern");
+				throw new Error("Unsupported static asset path pattern");
 			rule = { path: line, headers: [] };
 			rules.push(rule);
 		} else {
@@ -20,10 +20,14 @@ export function parsePagesHeaders(source) {
 			const header = /^([A-Za-z0-9-]+): (.+)$/.exec(line);
 			if (detach) rule.headers.push([detach[1], null]);
 			else if (header) rule.headers.push([header[1], header[2]]);
-			else throw new Error("Invalid Pages header");
+			else throw new Error("Invalid static asset header");
 		}
 	}
-	return rules;
+	// Workers processes patterns in UTF-8 byte order (these patterns are ASCII).
+	// Reject duplicate blocks, which this small preview parser does not merge.
+	if (new Set(rules.map(({ path }) => path)).size !== rules.length)
+		throw new Error("Duplicate static asset header rule");
+	return rules.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
 export function previewHeaders(rules, path) {
@@ -46,25 +50,25 @@ export function previewHeaders(rules, path) {
 	return Object.fromEntries(headers);
 }
 
-export function pagesPreviewPlugin() {
+export function staticPreviewPlugin() {
 	return {
-		name: "ingredient-inspector-pages-preview",
+		name: "ingredient-inspector-static-preview",
 		async configurePreviewServer(server) {
 			const output = resolve(server.config.root, server.config.build.outDir);
-			const rules = parsePagesHeaders(
+			const rules = parseStaticHeaders(
 				await readFile(resolve(output, "_headers"), "utf8"),
 			);
 			server.middlewares.use((request, response, next) => {
 				const url = new URL(request.url ?? "/", "http://localhost");
-				// Match Pages' canonical HTML routing.
+				// Match Workers Static Assets canonical HTML routing.
 				if (url.pathname === "/index.html") {
-					response.statusCode = 308;
+					response.statusCode = 307;
 					response.setHeader("Location", `/${url.search}`);
 					response.end();
 					return;
 				}
 				// Vite's normal static handler sets MIME and cache headers itself.
-				// Apply the Pages overrides immediately before the headers are sent.
+				// Apply the static-host overrides immediately before the headers are sent.
 				const writeHead = response.writeHead;
 				response.writeHead = function (
 					status,

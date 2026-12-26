@@ -23,8 +23,8 @@ test("production uses restrictive headers, canonical routing and no online looku
 		timeout: 20000,
 	});
 	const redirect = await request.get("/index.html", { maxRedirects: 0 });
-	expect(redirect.status()).toBe(308);
-	expect(redirect.headers().location).toBe("/");
+	expect(redirect.status()).toBe(307);
+	expect(new URL(redirect.headers().location, page.url()).pathname).toBe("/");
 	const worker = await request.get("/sw.js");
 	expect(worker.headers()["cache-control"]).toBe("no-cache");
 	const model = await request.get("/ocr/lang/eng.traineddata");
