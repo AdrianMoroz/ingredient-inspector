@@ -1,6 +1,8 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { isValidGtin } from "./barcode";
+import { BrowserHelp } from "./browser-help";
+import { browserSupport, likelyInAppBrowser } from "./browser-support";
 import { CameraScanner } from "./camera-scanner";
 import { LabelOcr } from "./label-ocr";
 import {
@@ -31,6 +33,11 @@ function App() {
 		const saved = writeWatchlist(() => window.localStorage, terms);
 		setWatchlist({ terms, status: saved ? "ok" : "unavailable" });
 	}
+	const [support] = useState(browserSupport);
+	const [likelyEmbedded] = useState(() =>
+		likelyInAppBrowser(navigator.userAgent),
+	);
+	const [browserIssue, setBrowserIssue] = useState(false);
 	const [labelText, setLabelText] = useState("");
 	const [barcode, setBarcode] = useState("");
 	const [result, setResult] = useState<string | null>(null);
@@ -65,9 +72,25 @@ function App() {
 					Watchlist ({watchlist.terms.length})
 				</button>
 			</nav>
+			{likelyEmbedded ? (
+				<p>
+					You may be viewing this page inside another app. Camera access and
+					saved preferences may be limited.{" "}
+					<a href="#browser-help">Browser help</a>
+				</p>
+			) : (
+				(browserIssue || !support.camera || !support.ocr) && (
+					<p>
+						Having trouble with scanning?{" "}
+						<a href="#browser-help">Browser help</a>
+					</p>
+				)
+			)}
 			{mode === "label" ? (
 				<LabelOcr
 					terms={watchlist.terms}
+					available={support.ocr}
+					onBrowserIssue={() => setBrowserIssue(true)}
 					text={labelText}
 					setText={setLabelText}
 				/>
@@ -76,6 +99,8 @@ function App() {
 			) : (
 				<>
 					<CameraScanner
+						available={support.camera}
+						onBrowserIssue={() => setBrowserIssue(true)}
 						onMatch={({ code, format }) => {
 							setBarcode(code);
 							setResult(
@@ -110,6 +135,15 @@ function App() {
 					<p role="status">{result}</p>
 				</>
 			)}
+			<BrowserHelp
+				likelyEmbedded={likelyEmbedded}
+				issue={
+					browserIssue ||
+					!support.camera ||
+					!support.ocr ||
+					watchlist.status === "unavailable"
+				}
+			/>
 		</main>
 	);
 }

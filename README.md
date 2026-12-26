@@ -24,6 +24,7 @@ Phase 1: technical feasibility prototype. Live camera barcode, on-device OCR and
 - [Camera experiment and manual test plan](docs/scanner-experiment.md)
 - [OCR experiment and manual test plan](docs/ocr-experiment.md)
 - [Watchlist and matching](docs/watchlist.md)
+- [In-app browser compatibility and device test plan](docs/browser-compatibility.md)
 
 ## Local development
 

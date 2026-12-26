@@ -10,7 +10,7 @@ The prototype reads a local JPEG, PNG or WebP file using Tesseract.js 7 and WebA
 - Files are limited to 16 MiB and the longest edge of the normalized PNG is limited to 2500 pixels. This does not bound the browser's initial compressed-image decode allocation. Low-memory device behavior needs real testing.
 - No image or recognized text is intentionally persisted or uploaded. Model data may be cached by Tesseract in IndexedDB. Recognition text lives only in the page session, including while editing the watchlist, and is discarded on reload or replaced when starting another OCR job.
 - Only a single selected recognition language is used. INCI terminology is not always English; mixed scripts, tiny letters, glare, curved labels and unusual typefaces may cause omissions. No fuzzy matching or ingredient detection is present yet.
-- Before public deployment, review dependency and model license notices and configure a restrictive Content Security Policy compatible with local WebAssembly and workers.
+- Before public deployment, review dependency and model license notices and configure a restrictive Content Security Policy compatible with local WebAssembly, workers and local blob image URLs.
 
 ## Manual test plan
 

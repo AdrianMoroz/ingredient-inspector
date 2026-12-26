@@ -9,14 +9,22 @@ import {
 } from "./ocr-protocol";
 import { MAX_LABEL_LENGTH } from "./watchlist";
 
-type Session = { worker?: Worker; timeout?: number };
+type Session = {
+	worker?: Worker;
+	timeout?: number;
+	imageAbort?: AbortController;
+};
 
 export function LabelOcr({
 	terms,
+	available,
+	onBrowserIssue,
 	text,
 	setText,
 }: {
 	terms: readonly string[];
+	available: boolean;
+	onBrowserIssue: () => void;
 	text: string;
 	setText: (text: string) => void;
 }) {
@@ -31,6 +39,7 @@ export function LabelOcr({
 		current.current = null;
 		if (session?.timeout !== undefined) window.clearTimeout(session.timeout);
 		session?.worker?.terminate();
+		session?.imageAbort?.abort();
 	}, []);
 
 	const stop = useCallback(
@@ -61,7 +70,7 @@ export function LabelOcr({
 	}, [release, stop]);
 
 	async function recognize(file: File) {
-		if (current.current) return;
+		if (!available || current.current) return;
 		if (!isSupportedImage(file)) {
 			setStatus("Choose a JPEG, PNG or WebP image up to 16 MiB.");
 			return;
@@ -74,17 +83,22 @@ export function LabelOcr({
 		setStatus("Preparing image…");
 		const active = () => current.current === session;
 		const fail = () => {
-			if (active())
+			if (active()) {
 				stop(
 					"Could not read the image. Try another photo or enter the ingredients manually.",
 				);
+				onBrowserIssue();
+			}
 		};
 		session.timeout = window.setTimeout(() => {
-			if (active())
+			if (active()) {
 				stop("Label recognition timed out. Try a smaller, clearer photo.");
+				onBrowserIssue();
+			}
 		}, 90000);
 		try {
-			const image = await prepareImage(file);
+			session.imageAbort = new AbortController();
+			const image = await prepareImage(file, session.imageAbort.signal);
 			if (!active()) return;
 			setStatus("Loading local OCR engine and selected language…");
 			const worker = new Worker(new URL("./ocr.worker.ts", import.meta.url), {
@@ -143,11 +157,17 @@ export function LabelOcr({
 				Photograph only the ingredient list, with clear, well-lit text. The
 				first use downloads the local OCR engine and selected language.
 			</p>
+			{!available && (
+				<p>
+					Photo recognition is unavailable in this browser. Type or paste
+					ingredients below.
+				</p>
+			)}
 			<label htmlFor="ocr-language">Label language</label>
 			<select
 				id="ocr-language"
 				value={language}
-				disabled={busy}
+				disabled={busy || !available}
 				onChange={(event) => {
 					const selected = OCR_LANGUAGES.find(
 						(item) => item === event.currentTarget.value,
@@ -165,7 +185,7 @@ export function LabelOcr({
 				type="file"
 				accept="image/jpeg,image/png,image/webp"
 				capture="environment"
-				disabled={busy}
+				disabled={busy || !available}
 				onChange={onFile}
 			/>
 			<label htmlFor="label-image">Choose a label image</label>
@@ -173,7 +193,7 @@ export function LabelOcr({
 				id="label-image"
 				type="file"
 				accept="image/jpeg,image/png,image/webp"
-				disabled={busy}
+				disabled={busy || !available}
 				onChange={onFile}
 			/>
 			{busy && (

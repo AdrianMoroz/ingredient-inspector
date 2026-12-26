@@ -10,8 +10,12 @@ type Session = {
 
 export function CameraScanner({
 	onMatch,
+	available,
+	onBrowserIssue,
 }: {
 	onMatch: (match: ScanMatch) => void;
+	available: boolean;
+	onBrowserIssue: () => void;
 }) {
 	const [phase, setPhase] = useState<Phase>("idle");
 	const [message, setMessage] = useState("");
@@ -59,7 +63,7 @@ export function CameraScanner({
 
 	async function start() {
 		if (current.current) return;
-		if (!navigator.mediaDevices?.getUserMedia) {
+		if (!available || !navigator.mediaDevices?.getUserMedia) {
 			setMessage(
 				"Camera unavailable. Use manual barcode entry. Camera access requires HTTPS or localhost.",
 			);
@@ -71,10 +75,20 @@ export function CameraScanner({
 		setMessage("Requesting rear camera…");
 		const active = () => current.current === session;
 		const fail = (reason: string) => {
-			if (active()) stop(reason);
+			if (active()) {
+				stop(reason);
+				onBrowserIssue();
+			}
 		};
 
 		try {
+			session.timer = window.setTimeout(
+				() =>
+					fail(
+						"Camera permission request timed out. Use manual barcode entry.",
+					),
+				30000,
+			);
 			const stream = await navigator.mediaDevices.getUserMedia({
 				audio: false,
 				video: {
@@ -89,6 +103,7 @@ export function CameraScanner({
 				});
 				return;
 			}
+			window.clearTimeout(session.timer);
 			session.stream = stream;
 			for (const track of stream.getVideoTracks()) {
 				track.addEventListener(
@@ -205,13 +220,19 @@ export function CameraScanner({
 				<video ref={video} muted playsInline aria-label="Live camera preview" />
 			</div>
 			{phase === "idle" ? (
-				<button type="button" onClick={start}>
+				<button type="button" onClick={start} disabled={!available}>
 					Start camera
 				</button>
 			) : (
 				<button type="button" onClick={() => stop("Camera stopped.")}>
 					Stop camera
 				</button>
+			)}
+			{!available && (
+				<p>
+					Live scanning is unavailable in this browser. Enter the barcode
+					manually or use the label text option.
+				</p>
 			)}
 			<p aria-live="polite">{message}</p>
 		</section>

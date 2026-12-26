@@ -26,12 +26,82 @@ export function boundedDimensions(width: number, height: number) {
 	};
 }
 
-/** Decode the user's local file and normalise to PNG. No remote URLs are accepted. */
-export async function prepareImage(file: File): Promise<Blob> {
-	if (!isSupportedImage(file)) throw new Error("Unsupported image");
-	const bitmap = await createImageBitmap(file);
+type DecodedImage = {
+	source: CanvasImageSource;
+	width: number;
+	height: number;
+	release: () => void;
+};
+
+async function decodeLocalImage(
+	file: File,
+	signal?: AbortSignal,
+): Promise<DecodedImage> {
+	if (typeof createImageBitmap === "function") {
+		const bitmap = await createImageBitmap(file);
+		if (signal?.aborted) {
+			bitmap.close();
+			throw new Error("Image decoding cancelled");
+		}
+		return {
+			source: bitmap,
+			width: bitmap.width,
+			height: bitmap.height,
+			release: () => bitmap.close(),
+		};
+	}
+	// Older embedded browsers may lack createImageBitmap. The blob URL is local,
+	// and is revoked on success or failure.
+	const url = URL.createObjectURL(file);
+	const image = new Image();
 	try {
-		const { width, height } = boundedDimensions(bitmap.width, bitmap.height);
+		await new Promise<void>((resolve, reject) => {
+			const cleanup = () => {
+				signal?.removeEventListener("abort", cancel);
+				image.onload = null;
+				image.onerror = null;
+			};
+			const cancel = () => {
+				cleanup();
+				image.removeAttribute("src");
+				reject(new Error("Image decoding cancelled"));
+			};
+			image.onload = () => {
+				cleanup();
+				resolve();
+			};
+			image.onerror = () => {
+				cleanup();
+				reject(new Error("Image decoding failed"));
+			};
+			if (signal?.aborted) {
+				cancel();
+				return;
+			}
+			signal?.addEventListener("abort", cancel, { once: true });
+			image.src = url;
+		});
+		return {
+			source: image,
+			width: image.naturalWidth,
+			height: image.naturalHeight,
+			release: () => URL.revokeObjectURL(url),
+		};
+	} catch (error) {
+		URL.revokeObjectURL(url);
+		throw error;
+	}
+}
+
+/** Decode the user's local file and normalise to PNG. No remote URLs are accepted. */
+export async function prepareImage(
+	file: File,
+	signal?: AbortSignal,
+): Promise<Blob> {
+	if (!isSupportedImage(file)) throw new Error("Unsupported image");
+	const image = await decodeLocalImage(file, signal);
+	try {
+		const { width, height } = boundedDimensions(image.width, image.height);
 		const canvas = document.createElement("canvas");
 		canvas.width = width;
 		canvas.height = height;
@@ -39,7 +109,7 @@ export async function prepareImage(file: File): Promise<Blob> {
 		if (!ctx) throw new Error("Image canvas unavailable");
 		ctx.fillStyle = "white";
 		ctx.fillRect(0, 0, width, height);
-		ctx.drawImage(bitmap, 0, 0, width, height);
+		ctx.drawImage(image.source, 0, 0, width, height);
 		return await new Promise<Blob>((resolve, reject) => {
 			canvas.toBlob(
 				(blob) =>
@@ -48,6 +118,6 @@ export async function prepareImage(file: File): Promise<Blob> {
 			);
 		});
 	} finally {
-		bitmap.close();
+		image.release();
 	}
 }
