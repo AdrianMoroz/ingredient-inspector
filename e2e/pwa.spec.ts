@@ -23,7 +23,8 @@ test("prepares a small app shell and preserves the local watchlist offline", asy
 }) => {
 	await openReady(page);
 	const paths = await cachedPaths(page);
-	expect(paths).toContain("/index.html");
+	expect(paths).toContain("/");
+	expect(paths).not.toContain("/index.html");
 	expect(
 		paths.some(
 			(path) =>

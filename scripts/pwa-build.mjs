@@ -40,6 +40,8 @@ export async function buildServiceWorker(dir) {
 		throw new Error("Expected deferred worker assets are missing");
 	const source = runServiceWorker.toString();
 	const digest = createHash("sha256").update(source);
+	// Cached responses retain CSP and other headers; rotate when policy changes.
+	digest.update(await readFile(join(dir, "_headers")));
 	const integrity = {};
 	for (const path of [...core, ...lazy]) {
 		const bytes = await readFile(join(dir, path));

@@ -23,6 +23,6 @@ Review ODbL and image licensing separately from the software license; attribute 
 
 ## Distribution
 
-GitHub Actions should test and build a reproducible artifact; Cloudflare Pages is the proposed static host. Deploy the tested build using a narrowly scoped deployment credential in a protected deployment workflow only after owner approval. Do not configure production hosting yet. Serve application scripts, WASM, worker and OCR language assets from the application origin, not third-party CDNs.
+GitHub Actions builds and verifies the production artifact; a separate opt-in job deploys that exact artifact to Cloudflare Pages with a scoped deployment credential in the production environment. See [deployment setup](deployment.md). Serve application scripts, WASM, worker and OCR language assets from the application origin, not third-party CDNs.
 
 Service worker: build-generated, version-specific allowlist and integrity hashes; precache only the small shell, cache barcode and OCR files on demand, and allow existing sessions to finish before activation. See [PWA design](pwa.md). Do not promise offline first-run OCR availability.

@@ -1,0 +1,12 @@
+{
+	"name": "ingredient-inspector-deployment",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Deployment tooling only; not included in the browser app",
+	"engines": {
+		"node": ">=24 <25"
+	},
+	"devDependencies": {
+		"wrangler": "4.177.0"
+	}
+}
