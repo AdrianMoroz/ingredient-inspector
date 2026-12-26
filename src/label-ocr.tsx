@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { isSupportedImage, prepareImage } from "./ocr-image";
+import {
+	OCR_LANGUAGES,
+	type OcrLanguage,
+	type OcrReply,
+	type OcrRequest,
+} from "./ocr-protocol";
+
+type Session = { worker?: Worker; timeout?: number };
+
+export function LabelOcr() {
+	const [language, setLanguage] = useState<OcrLanguage>("eng");
+	const [text, setText] = useState("");
+	const [status, setStatus] = useState("");
+	const [progress, setProgress] = useState<number | null>(null);
+	const [busy, setBusy] = useState(false);
+	const current = useRef<Session | null>(null);
+
+	const release = useCallback(() => {
+		const session = current.current;
+		current.current = null;
+		if (session?.timeout !== undefined) window.clearTimeout(session.timeout);
+		session?.worker?.terminate();
+	}, []);
+
+	const stop = useCallback(
+		(message: string) => {
+			release();
+			setBusy(false);
+			setProgress(null);
+			setStatus(message);
+		},
+		[release],
+	);
+
+	useEffect(() => {
+		const pause = () => {
+			if (document.hidden && current.current)
+				stop("Label recognition stopped.");
+		};
+		const leave = () => {
+			if (current.current) stop("Label recognition stopped.");
+		};
+		document.addEventListener("visibilitychange", pause);
+		window.addEventListener("pagehide", leave);
+		return () => {
+			document.removeEventListener("visibilitychange", pause);
+			window.removeEventListener("pagehide", leave);
+			release();
+		};
+	}, [release, stop]);
+
+	async function recognize(file: File) {
+		if (current.current) return;
+		if (!isSupportedImage(file)) {
+			setStatus("Choose a JPEG, PNG or WebP image up to 16 MiB.");
+			return;
+		}
+		const session: Session = {};
+		current.current = session;
+		setText("");
+		setBusy(true);
+		setProgress(null);
+		setStatus("Preparing image…");
+		const active = () => current.current === session;
+		const fail = () => {
+			if (active())
+				stop(
+					"Could not read the image. Try another photo or enter the ingredients manually.",
+				);
+		};
+		session.timeout = window.setTimeout(() => {
+			if (active())
+				stop("Label recognition timed out. Try a smaller, clearer photo.");
+		}, 90000);
+		try {
+			const image = await prepareImage(file);
+			if (!active()) return;
+			setStatus("Loading local OCR engine and selected language…");
+			const worker = new Worker(new URL("./ocr.worker.ts", import.meta.url), {
+				type: "module",
+			});
+			session.worker = worker;
+			worker.onmessage = (event: MessageEvent<OcrReply>) => {
+				if (!active()) return;
+				const message = event.data;
+				if (message.type === "error") {
+					fail();
+				} else if (message.type === "progress") {
+					setStatus(
+						message.stage === "recognizing text"
+							? "Recognising text…"
+							: "Preparing local OCR…",
+					);
+					setProgress(
+						Number.isFinite(message.progress)
+							? Math.min(1, Math.max(0, message.progress))
+							: null,
+					);
+				} else {
+					setText(message.text);
+					stop(
+						message.text.trim()
+							? "Text recognised. Review and correct it against the packaging."
+							: "No readable text found. Try a clearer photo.",
+					);
+				}
+			};
+			worker.onerror = fail;
+			worker.onmessageerror = fail;
+			const assetBase = new URL(
+				"ocr/",
+				new URL(import.meta.env.BASE_URL, window.location.href),
+			).href;
+			const request: OcrRequest = { image, language, assetBase };
+			worker.postMessage(request);
+		} catch {
+			fail();
+		}
+	}
+
+	function onFile(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = "";
+		if (file) void recognize(file);
+	}
+
+	return (
+		<section aria-label="Ingredient label recognition">
+			<h2>Read ingredients</h2>
+			<p>
+				Photograph only the ingredient list, with clear, well-lit text. The
+				first use downloads the local OCR engine and selected language.
+			</p>
+			<label htmlFor="ocr-language">Label language</label>
+			<select
+				id="ocr-language"
+				value={language}
+				disabled={busy}
+				onChange={(event) => {
+					const selected = OCR_LANGUAGES.find(
+						(item) => item === event.currentTarget.value,
+					);
+					if (selected) setLanguage(selected);
+				}}
+			>
+				<option value="eng">English / INCI</option>
+				<option value="lit">Lithuanian</option>
+				<option value="pol">Polish</option>
+			</select>
+			<label htmlFor="label-camera">Take a label photo</label>
+			<input
+				id="label-camera"
+				type="file"
+				accept="image/jpeg,image/png,image/webp"
+				capture="environment"
+				disabled={busy}
+				onChange={onFile}
+			/>
+			<label htmlFor="label-image">Choose a label image</label>
+			<input
+				id="label-image"
+				type="file"
+				accept="image/jpeg,image/png,image/webp"
+				disabled={busy}
+				onChange={onFile}
+			/>
+			{busy && (
+				<button
+					type="button"
+					onClick={() => stop("Label recognition cancelled.")}
+				>
+					Cancel OCR
+				</button>
+			)}
+			{busy && progress !== null && (
+				<progress aria-label="OCR stage progress" value={progress} max={1} />
+			)}
+			<p aria-live="polite">{status}</p>
+			<label htmlFor="ingredient-text">Ingredient text (review and edit)</label>
+			<textarea
+				id="ingredient-text"
+				rows={8}
+				disabled={busy}
+				value={text}
+				onInput={(event) => setText(event.currentTarget.value)}
+			/>
+			<p>
+				OCR can miss or misread ingredients. Check the original label. No
+				allergy safety verdict is provided.
+			</p>
+		</section>
+	);
+}

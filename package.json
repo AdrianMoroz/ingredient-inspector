@@ -10,11 +10,18 @@
 		"format": "biome check --write .",
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run",
-		"test:e2e": "playwright test"
+		"test:e2e": "playwright test",
+		"prepare:ocr": "node scripts/prepare-ocr-assets.mjs",
+		"predev": "npm run prepare:ocr",
+		"prebuild": "npm run prepare:ocr"
 	},
 	"type": "module",
 	"dependencies": {
+		"@tesseract.js-data/eng": "1.0.0",
+		"@tesseract.js-data/lit": "1.0.0",
+		"@tesseract.js-data/pol": "1.0.0",
 		"preact": "11.3.0",
+		"tesseract.js": "7.0.0",
 		"zxing-wasm": "3.1.9"
 	},
 	"devDependencies": {
