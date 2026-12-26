@@ -13,16 +13,16 @@ export function IngredientResults({
 	return (
 		<div>
 			<h3>Watchlist results</h3>
-			{terms.length === 0 ? (
-				<p>Add ingredients to your watchlist to check this text.</p>
-			) : !hasText ? (
+			{!hasText ? (
 				<p>Insufficient information — no ingredient text to inspect.</p>
 			) : (
 				<>
 					<p aria-live="polite">
-						{result.found.length
-							? `Matches found: ${result.found.join(", ")}`
-							: "No watchlist terms detected in the available text."}
+						{terms.length === 0
+							? "Add ingredients to your watchlist to check this text."
+							: result.found.length
+								? `Matches found: ${result.found.join(", ")}`
+								: "No watchlist terms detected in the available text."}
 					</p>
 					{result.truncated && (
 						<p>

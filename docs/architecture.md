@@ -11,11 +11,11 @@ Keep decoding, product-provider adapters, OCR, matching and storage separate fro
 - Barcode/photo/pasted text -> local decoding or text extraction -> local matching against watchlist -> visible evidence.
 - Online lookup -> provider adapter -> validate response and extract source fields -> local matching.
 - Watchlist -> versioned local storage only. Opt-in export to a user-selected file; validate imports, bound size and recover from invalid data.
-- Cache public product data with bounded storage and explicit freshness; do not retain scan history or photos by default.
+- The initial lookup keeps only the current result in memory; no persistent product cache, scan history or photos. Any later public product cache must be bounded and expose freshness.
 
 ## Data providers
 
-Investigate Open Beauty Facts and Open Food Facts before integrating. Open Products Facts is a later option. Contact the maintainers regarding browser-compatible identification, CORS, current rate limits and permission for direct browser use: browsers may not allow setting the required custom User-Agent reliably. Do not circumvent restrictions or use an unapproved public proxy. If direct lookup is not permitted, consider static ODbL-compliant data packs or local label/manual mode; introduce a backend only after explicit project-owner approval.
+A read-only v3 adapter and explicitly submitted barcode lookup panel exist for Open Beauty Facts and Open Food Facts. They are disabled by default until the activation checklist in [product lookup](product-lookup.md) is satisfied. Open Products Facts is a later option. Contact the maintainers regarding browser-compatible identification, CORS, current rate limits and permission for direct browser use: browsers may not allow setting the required custom User-Agent reliably. Do not circumvent restrictions or use an unapproved public proxy. If direct lookup is not permitted, consider static ODbL-compliant data packs or local label/manual mode; introduce a backend only after explicit project-owner approval.
 
 Use explicit search submission, deduplicate scans, respect endpoint limits, avoid scraping, and handle missing, stale or rate-limited data. Provider requests must not include the watchlist, OCR text, photos or matching results. Product names and barcodes are sent only for online lookup.
 

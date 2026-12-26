@@ -7,7 +7,9 @@ export default defineConfig({
 	},
 	projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 	webServer: {
-		command: "npm run preview -- --host 127.0.0.1",
+		command:
+			"npm run build -- --outDir dist-e2e && npm run preview -- --outDir dist-e2e --host 127.0.0.1",
+		env: { VITE_PRODUCT_LOOKUP_ENABLED: "true" },
 		url: "http://127.0.0.1:4173",
 		reuseExistingServer: false,
 	},
