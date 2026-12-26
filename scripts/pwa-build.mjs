@@ -1,0 +1,74 @@
+import { createHash } from "node:crypto";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { runServiceWorker } from "./service-worker.mjs";
+
+async function filesUnder(dir, prefix) {
+	const files = [];
+	for (const entry of await readdir(join(dir, prefix), {
+		withFileTypes: true,
+	})) {
+		const path = `${prefix}/${entry.name}`;
+		if (entry.isDirectory()) files.push(...(await filesUnder(dir, path)));
+		else if (entry.isFile()) files.push(path);
+	}
+	return files.sort();
+}
+
+export async function buildServiceWorker(dir) {
+	const assets = await filesUnder(dir, "assets");
+	const ocr = await filesUnder(dir, "ocr");
+	const icons = await filesUnder(dir, "icons");
+	// The only allowed files are known build outputs and explicitly prepared static assets.
+	const lazy = [
+		...assets.filter((path) =>
+			/(?:\/[^/]+\.worker-[^/]+\.js$|\.wasm$)/.test(path),
+		),
+		...ocr,
+	].sort();
+	const core = [
+		"index.html",
+		"manifest.webmanifest",
+		...icons,
+		...assets.filter((path) => !lazy.includes(path)),
+	].sort();
+	if (
+		!lazy.some((path) => path.includes("decoder.worker-")) ||
+		!lazy.some((path) => path.includes("ocr.worker-")) ||
+		!lazy.some((path) => path.endsWith(".wasm"))
+	)
+		throw new Error("Expected deferred worker assets are missing");
+	const source = runServiceWorker.toString();
+	const digest = createHash("sha256").update(source);
+	const integrity = {};
+	for (const path of [...core, ...lazy]) {
+		const bytes = await readFile(join(dir, path));
+		integrity[path] = createHash("sha256").update(bytes).digest("hex");
+		digest.update(path).update("\0").update(integrity[path]).update("\0");
+	}
+	const config = {
+		version: digest.digest("hex").slice(0, 24),
+		core,
+		lazy,
+		integrity,
+	};
+	await writeFile(
+		join(dir, "sw.js"),
+		`(${source})(self, ${JSON.stringify(config)});\n`,
+	);
+	return config;
+}
+
+export function pwaBuildPlugin() {
+	let output;
+	return {
+		name: "ingredient-inspector-pwa",
+		apply: "build",
+		configResolved(config) {
+			output = resolve(config.root, config.build.outDir);
+		},
+		async closeBundle() {
+			await buildServiceWorker(output);
+		},
+	};
+}

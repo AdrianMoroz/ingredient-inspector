@@ -5,7 +5,18 @@ export default defineConfig({
 	use: {
 		baseURL: "http://127.0.0.1:4173",
 	},
-	projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+	projects: [
+		{
+			name: "chromium",
+			testIgnore: "**/pwa.spec.ts",
+			use: { ...devices["Desktop Chrome"], serviceWorkers: "block" },
+		},
+		{
+			name: "pwa",
+			testMatch: "**/pwa.spec.ts",
+			use: { ...devices["Desktop Chrome"], serviceWorkers: "allow" },
+		},
+	],
 	webServer: {
 		command:
 			"npm run build -- --outDir dist-e2e && npm run preview -- --outDir dist-e2e --host 127.0.0.1",

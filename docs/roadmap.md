@@ -22,7 +22,7 @@
 
 ## Phase 3 — PWA and release readiness
 
-- Offline asset handling and data export/import.
+- Install manifest and versioned offline asset handling implemented; validate on real devices. Data export/import remains planned.
 - Security, performance and real-device acceptance checks.
 - Review licensing, notices and privacy documentation.
 - Configure static deployment to Cloudflare Pages through tested GitHub Actions artifacts; require owner approval for production deployment.

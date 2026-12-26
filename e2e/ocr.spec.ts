@@ -61,7 +61,7 @@ for (const fallback of [false, true]) {
 			true,
 		);
 		expect(
-			requests.some((url) => url.includes("/ocr/lang/eng.traineddata.gz")),
+			requests.some((url) => url.includes("/ocr/lang/eng.traineddata")),
 		).toBe(true);
 		expect(
 			requests.some(

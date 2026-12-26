@@ -14,7 +14,7 @@ The application is intended to be a static, install-optional progressive web app
 
 ## Status
 
-Phase 1: technical feasibility prototype. Live camera barcode, on-device OCR and local ingredient watchlist experiments exist; a gated online product lookup adapter is implemented; real-device validation and deployment are pending. The project name and software license are pending owner approval.
+Phase 1: technical feasibility prototype. Live camera barcode, on-device OCR and local ingredient watchlist experiments exist; a gated online product lookup adapter and install-optional PWA are implemented; real-device validation and deployment are pending. The project name and software license are pending owner approval.
 
 - [Product specification](docs/product-spec.md)
 - [Architecture and feasibility](docs/architecture.md)
@@ -25,6 +25,7 @@ Phase 1: technical feasibility prototype. Live camera barcode, on-device OCR and
 - [OCR experiment and manual test plan](docs/ocr-experiment.md)
 - [Watchlist and matching](docs/watchlist.md)
 - [In-app browser compatibility and device test plan](docs/browser-compatibility.md)
+- [Installation, offline operation and update policy](docs/pwa.md)
 - [Product lookup feasibility, API compliance and activation checklist](docs/product-lookup.md)
 
 ## Local development
@@ -48,4 +49,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The browser tests check local manual validation, synthetic camera decoding, permission denial, cancellation, synthetic label recognition, same-origin requests and mocked online lookup. Playwright builds a separate test-only output directory with otherwise-disabled lookup enabled; no CI test contacts live product databases. Real phone camera reliability and latency still require manual testing. The production build is static; no deployment has been configured.
+The browser tests check local manual validation, synthetic camera decoding, permission denial, cancellation, synthetic label recognition, same-origin requests, mocked online lookup and offline operation after warming the local engines. Playwright builds a separate test-only output directory with otherwise-disabled lookup enabled; no CI test contacts live product databases. Real phone camera reliability and latency still require manual testing. The production build is static; no deployment has been configured.
