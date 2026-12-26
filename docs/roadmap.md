@@ -1,0 +1,25 @@
+# Roadmap
+
+## Phase 0 — Specification
+- Review product, privacy, architecture, and quality requirements in this PR.
+- Owner chooses an open-source software license (MIT or AGPL-3.0 are candidates; no final license yet). Branding remains deferred.
+
+## Phase 1 — Technical proof of concept
+- Scaffold TypeScript frontend and real CI checks; lock dependencies and establish Dependabot.
+- Build minimal barcode and on-device OCR experiments.
+- Measure real-device reliability, warm/cold latency, asset size and memory.
+- Clarify direct browser access/identification with Open Beauty Facts and Open Food Facts; assess sample products from local shops.
+- Decide whether lookup is feasible without a backend, and choose libraries based on results.
+
+## Phase 2 — Minimal product
+- Deterministic matching and local watchlist with tests.
+- Product lookup/search where permitted, OCR/manual input fallback, source evidence.
+- Mobile UX, accessibility and localisation; no accounts or tracking.
+
+## Phase 3 — PWA and release readiness
+- Offline asset handling and data export/import.
+- Security, performance and real-device acceptance checks.
+- Review licensing, notices and privacy documentation.
+- Configure static deployment to Cloudflare Pages through tested GitHub Actions artifacts; require owner approval for production deployment.
+
+Do not consider the app suitable for public release until result wording, privacy behaviour and real-device tests are reviewed.
