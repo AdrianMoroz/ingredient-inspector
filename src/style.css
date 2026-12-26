@@ -125,3 +125,12 @@ mark {
 	color: #211a00;
 	font-weight: 600;
 }
+
+.pwa-controls {
+	margin-top: 2rem;
+	padding-top: 1rem;
+	border-top: 1px solid currentColor;
+}
+.pwa-controls summary {
+	cursor: pointer;
+}

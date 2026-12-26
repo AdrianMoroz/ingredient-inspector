@@ -21,7 +21,8 @@ self.onmessage = async (event: MessageEvent<OcrRequest>) => {
 			langPath: new URL("lang/", base).href,
 			workerBlobURL: false,
 			gzip: true,
-			// Cache model data only; input images and recognized text are not persisted.
+			// The service worker caches static model files; avoid an additional IndexedDB copy.
+			cacheMethod: "none",
 			logger: ({ status, progress }) =>
 				reply({ type: "progress", stage: status, progress }),
 			errorHandler: () => reply({ type: "error" }),

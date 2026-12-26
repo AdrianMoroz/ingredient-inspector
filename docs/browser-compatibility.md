@@ -10,7 +10,7 @@ Links to the static app may open inside a messaging or social app rather than th
 - Manual barcode entry and editable ingredient text remain available. Denied watchlist storage uses the existing in-memory fallback; successful local storage is not a guarantee of persistence or sharing with the regular browser.
 - If createImageBitmap is unavailable, the selected image can be decoded using an HTML image element and a local blob URL, which is revoked when done or cancelled. No remote image fetch is involved. Both paths retain the existing file size and normalized image bounds.
 - Instructions describe the host app's menu or copying the page URL into a regular browser. The copy operation is deliberate, uses no third-party redirect or app-specific URI scheme, strips query and fragment parameters, and offers a selectable address if clipboard permission is denied.
-- Detection of API presence does not establish that the APIs will actually work. Existing runtime failure handlers remain necessary, including nested worker support. The app does not currently have a manifest or service worker; installability and offline behavior are still planned.
+- Detection of API presence does not establish that the APIs will actually work. Existing runtime failure handlers remain necessary, including nested worker support. A manifest and service worker are included in production builds; installation and offline functionality depend on browser support.
 
 ## Acceptance checklist
 
@@ -22,6 +22,6 @@ Run the following on current iOS Safari and Android Chrome, and in Messenger's e
 4. Try live barcode scanning, permission denial, cancellation and switching views. If camera permission never resolves, verify the timeout and stop any late stream.
 5. Try camera file capture and existing photo OCR with representative ingredients, including English, Lithuanian and Polish. If any worker, decode or file picker fails, confirm that manual input still works.
 6. Verify that manual text is not persisted and the watchlist is not transmitted; check network requests against the expected application origin.
-7. Once the PWA is implemented, test home-screen installation and reopening in the system browser. Do not promise embedded-view installation.
+7. Test home-screen installation and reopening in the system browser, following the [PWA checklist](pwa.md). Do not promise embedded-view installation.
 
 Automated tests simulate missing APIs, a recognizable embedded-browser user agent, clipboard failure, permission denial, manual inspection, and the fallback image decoder using real OCR. Actual device behavior remains unverified until this checklist is run.

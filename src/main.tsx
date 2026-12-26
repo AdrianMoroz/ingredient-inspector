@@ -7,6 +7,7 @@ import { CameraScanner } from "./camera-scanner";
 import { LabelOcr } from "./label-ocr";
 import type { Provider } from "./product-lookup";
 import { ProductLookupPanel } from "./product-lookup-panel";
+import { PwaControls } from "./pwa";
 import {
 	readWatchlist,
 	WATCHLIST_KEY,
@@ -154,6 +155,7 @@ function App() {
 					/>
 				</>
 			)}
+			<PwaControls />
 			<BrowserHelp
 				likelyEmbedded={likelyEmbedded}
 				issue={
