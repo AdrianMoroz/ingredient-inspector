@@ -1,0 +1,28 @@
+# Proposed architecture (subject to technical validation)
+
+## Browser boundary
+
+Static HTML/CSS/JavaScript served over HTTPS. Candidate stack: Preact, TypeScript, Vite; ZXing-C++ WebAssembly (evaluate barcode-detector and Quagga2); Tesseract.js in a dedicated worker; IndexedDB; Vitest and Playwright. No framework or dependency versions are selected until the scaffold is evaluated.
+
+Keep decoding, product-provider adapters, OCR, matching and storage separate from UI. Use deterministic matching with Unicode normalization, case handling, phrase boundaries, explicit aliases, E-number normalization where relevant, and evidence spans. Do not equate vaguely similar ingredients; fuzzy matches, if introduced, are suggestions rather than definitive detections.
+
+## Data flow
+
+- Barcode/photo/pasted text -> local decoding or text extraction -> local matching against watchlist -> visible evidence.
+- Online lookup -> provider adapter -> validate response and extract source fields -> local matching.
+- Watchlist -> versioned local storage only. Opt-in export to a user-selected file; validate imports, bound size and recover from invalid data.
+- Cache public product data with bounded storage and explicit freshness; do not retain scan history or photos by default.
+
+## Data providers
+
+Investigate Open Beauty Facts and Open Food Facts before integrating. Open Products Facts is a later option. Contact the maintainers regarding browser-compatible identification, CORS, current rate limits and permission for direct browser use: browsers may not allow setting the required custom User-Agent reliably. Do not circumvent restrictions or use an unapproved public proxy. If direct lookup is not permitted, consider static ODbL-compliant data packs or local label/manual mode; introduce a backend only after explicit project-owner approval.
+
+Use explicit search submission, deduplicate scans, respect endpoint limits, avoid scraping, and handle missing, stale or rate-limited data. Provider requests must not include the watchlist, OCR text, photos or matching results. Product names and barcodes are sent only for online lookup.
+
+Review ODbL and image licensing separately from the software license; attribute sources on results and document distribution obligations. Avoid external product imagery in the first version.
+
+## Distribution
+
+GitHub Actions should test and build a reproducible artifact; Cloudflare Pages is the proposed static host. Deploy the tested build using a narrowly scoped deployment credential in a protected deployment workflow only after owner approval. Do not configure production hosting yet. Serve application scripts, WASM, worker and OCR language assets from the application origin, not third-party CDNs.
+
+Service worker: version static assets; avoid indefinite stale app shells and silent schema incompatibilities. Provide clear update behaviour and test clearing local storage. Do not promise offline first-run OCR availability.
