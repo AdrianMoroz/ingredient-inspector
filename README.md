@@ -14,13 +14,14 @@ The application is intended to be a static, install-optional progressive web app
 
 ## Status
 
-Phase 1: technical feasibility prototype. No working scanner or deployment exists yet. The project name and software license are pending owner approval.
+Phase 1: technical feasibility prototype. A live camera barcode experiment exists; real-device validation and deployment are pending. The project name and software license are pending owner approval.
 
 - [Product specification](docs/product-spec.md)
 - [Architecture and feasibility](docs/architecture.md)
 - [Threat model and privacy](docs/threat-model.md)
 - [Quality gates](docs/quality-gates.md)
 - [Roadmap](docs/roadmap.md)
+- [Camera experiment and manual test plan](docs/scanner-experiment.md)
 
 ## Local development
 
@@ -31,7 +32,7 @@ npm ci
 npm run dev
 ```
 
-The prototype validates GTIN-8/12/13/14 check digits without contacting a product database. UPC-E decoding/expansion is not implemented. A valid barcode does not identify a product or establish ingredient safety.
+The prototype validates GTIN-8/12/13/14 check digits and reads EAN-13, EAN-8 and UPC-A using the camera. The ZXing WASM decoder runs in a worker and is served from the application origin on demand. No product database is contacted. UPC-E decoding/expansion is not implemented. A valid barcode does not identify a product or establish ingredient safety.
 
 ```sh
 npm run check
@@ -43,4 +44,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The browser smoke test checks local manual validation and rejects external requests. The production build is static; no deployment has been configured.
+The browser tests check local manual validation, synthetic camera decoding, permission denial, cancellation and same-origin requests. Real phone camera reliability and latency still require manual testing. The production build is static; no deployment has been configured.
