@@ -48,3 +48,31 @@ video {
 section button {
 	width: 100%;
 }
+nav {
+	display: flex;
+	gap: 0.5rem;
+	margin-block: 1.5rem;
+}
+nav button {
+	flex: 1;
+}
+nav button[aria-pressed="true"] {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+select,
+textarea {
+	font: inherit;
+	padding: 0.75rem;
+	border-radius: 0.5rem;
+}
+section label,
+section select,
+section input,
+section textarea,
+section progress {
+	display: block;
+	width: 100%;
+	box-sizing: border-box;
+	margin-block: 0.6rem;
+}
