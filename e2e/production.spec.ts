@@ -1,0 +1,42 @@
+import { expect, test } from "@playwright/test";
+
+test("production uses restrictive headers, canonical routing and no online lookup", async ({
+	page,
+	request,
+}) => {
+	const response = await page.goto("/");
+	const headers = response?.headers() ?? {};
+	expect(headers["content-security-policy"]).toContain("connect-src 'self';");
+	expect(headers["content-security-policy"]).not.toContain("'unsafe-eval'");
+	expect(headers["content-security-policy"]).toContain("'wasm-unsafe-eval'");
+	expect(headers["x-content-type-options"]).toBe("nosniff");
+	expect(headers["x-frame-options"]).toBe("DENY");
+	expect(headers["referrer-policy"]).toBe("no-referrer");
+	expect(headers["permissions-policy"]).toContain("camera=(self)");
+	expect(headers["x-robots-tag"]).toContain("noindex");
+	expect(headers["cache-control"]).toBe("no-cache");
+	expect(headers["set-cookie"]).toBeUndefined();
+	await expect(
+		page.getByText("Online lookup is not enabled yet."),
+	).toBeVisible();
+	await expect(page.getByText("Basic offline access ready.")).toBeVisible({
+		timeout: 20000,
+	});
+	const redirect = await request.get("/index.html", { maxRedirects: 0 });
+	expect(redirect.status()).toBe(308);
+	expect(redirect.headers().location).toBe("/");
+	const worker = await request.get("/sw.js");
+	expect(worker.headers()["cache-control"]).toBe("no-cache");
+	const model = await request.get("/ocr/lang/eng.traineddata");
+	expect(model.headers()["content-type"]).toBe("application/octet-stream");
+	expect(model.headers()["cache-control"]).toBe("no-cache");
+	expect(Array.from((await model.body()).subarray(0, 2))).toEqual([31, 139]);
+	const script = await page.locator("script[type=module]").getAttribute("src");
+	if (!script) throw new Error("Missing fingerprinted entry script");
+	expect((await request.get(script)).headers()["cache-control"]).toBe(
+		"public, max-age=31536000, immutable",
+	);
+	expect((await request.get("/ocr/lang/missing.traineddata")).status()).toBe(
+		404,
+	);
+});

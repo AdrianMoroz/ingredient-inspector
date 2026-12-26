@@ -8,7 +8,7 @@ export default defineConfig({
 	projects: [
 		{
 			name: "chromium",
-			testIgnore: "**/pwa.spec.ts",
+			testIgnore: ["**/pwa.spec.ts", "**/production.spec.ts"],
 			use: { ...devices["Desktop Chrome"], serviceWorkers: "block" },
 		},
 		{

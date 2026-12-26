@@ -4,11 +4,15 @@ export function runServiceWorker(scope, config) {
 	const root = new URL(scope.registration.scope);
 	const prefix = `ingredient-inspector-static-v1:${root.href}:`;
 	const cacheName = prefix + config.version;
-	const shell = new URL("index.html", root).href;
-	const core = config.core.map((path) => new URL(path, root).href);
+	// Pages redirects /index.html to /. Fetch the canonical URL, keeping
+	// the build-time digest of index.html and refusing all redirects.
+	const shell = root.href;
+	const assetUrl = (path) =>
+		path === "index.html" ? shell : new URL(path, root).href;
+	const core = config.core.map(assetUrl);
 	const allowed = new Map(
 		[...config.core, ...config.lazy].map((path) => [
-			new URL(path, root).href,
+			assetUrl(path),
 			config.integrity[path],
 		]),
 	);
@@ -24,7 +28,7 @@ export function runServiceWorker(scope, config) {
 			.split(";")[0]
 			.trim()
 			.toLowerCase();
-		if (url.endsWith(".html")) return mime === "text/html";
+		if (url === shell || url.endsWith(".html")) return mime === "text/html";
 		if (url.endsWith(".js"))
 			return mime === "text/javascript" || mime === "application/javascript";
 		if (url.endsWith(".css")) return mime === "text/css";
@@ -118,7 +122,7 @@ export function runServiceWorker(scope, config) {
 		if (
 			request.mode === "navigate" &&
 			(url.pathname === root.pathname ||
-				url.pathname === new URL(shell).pathname)
+				url.pathname === new URL("index.html", root).pathname)
 		) {
 			// The initial navigation may contain tracking parameters; never store them.
 			event.respondWith(staticResponse(shell));

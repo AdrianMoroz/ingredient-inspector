@@ -25,6 +25,6 @@
 - Install manifest and versioned offline asset handling implemented; validate on real devices. Data export/import remains planned.
 - Security, performance and real-device acceptance checks.
 - Review licensing, notices and privacy documentation.
-- Configure static deployment to Cloudflare Pages through tested GitHub Actions artifacts; require owner approval for production deployment.
+- Static deployment workflow and security headers configured; owner must create a Direct Upload Pages project, add credentials, enable deployment, and verify the hosted prototype.
 
 Do not consider the app suitable for public release until result wording, privacy behaviour and real-device tests are reviewed.

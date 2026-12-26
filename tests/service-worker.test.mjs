@@ -44,7 +44,7 @@ function setup(overrides = {}) {
 			delete: async (name) => caches.delete(name),
 		},
 		fetch: vi.fn(async (url) => {
-			const path = url.slice(root.length);
+			const path = url.slice(root.length) || "index.html";
 			const [body, mime] = overrides[path] ?? files[path];
 			const response = new Response(body, {
 				headers: { "content-type": mime },
@@ -87,8 +87,14 @@ describe("versioned offline asset cache", () => {
 		const { scope, caches, lifecycle, request } = setup();
 		await lifecycle("install");
 		expect(scope.fetch).toHaveBeenCalledTimes(2);
+		expect(scope.fetch).not.toHaveBeenCalledWith(
+			`${root}index.html`,
+			expect.anything(),
+		);
 		expect([...caches.get(`${prefix}new`).keys()]).toEqual(
-			expect.arrayContaining(core.map((path) => root + path)),
+			expect.arrayContaining(
+				core.map((path) => (path === "index.html" ? root : root + path)),
+			),
 		);
 		scope.fetch.mockRejectedValue(new Error("offline"));
 		const hit = await request(`${root}?tracking=secret`, { mode: "navigate" });
