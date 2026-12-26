@@ -1,6 +1,7 @@
 import { render } from "preact";
 import { useState } from "preact/hooks";
 import { isValidGtin } from "./barcode";
+import { CameraScanner } from "./camera-scanner";
 import "./style.css";
 
 function App() {
@@ -11,9 +12,15 @@ function App() {
 			<p class="eyebrow">Development prototype</p>
 			<h1>Ingredient Inspector</h1>
 			<p>
-				This experiment validates a barcode check digit locally. Product lookup,
-				camera scanning and OCR are not available yet.
+				This experiment reads retail barcodes locally. Product lookup and OCR
+				are not available yet.
 			</p>
+			<CameraScanner
+				onMatch={({ code, format }) => {
+					setBarcode(code);
+					setResult(`Scanned ${format}: ${code}. No product lookup performed.`);
+				}}
+			/>
 			<form
 				onSubmit={(event) => {
 					event.preventDefault();

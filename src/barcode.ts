@@ -11,3 +11,16 @@ export function isValidGtin(value: string): boolean {
 	}
 	return (10 - (sum % 10)) % 10 === checkDigit;
 }
+
+/** Enforce symbology-specific lengths rather than assuming any numeric code is valid. */
+export function isValidRetailBarcode(code: string, format: string): boolean {
+	const length =
+		format === "EAN13"
+			? 13
+			: format === "EAN8"
+				? 8
+				: format === "UPCA"
+					? 12
+					: 0;
+	return code.length === length && isValidGtin(code);
+}
