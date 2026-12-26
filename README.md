@@ -14,10 +14,33 @@ The application is intended to be a static, install-optional progressive web app
 
 ## Status
 
-Planning and feasibility validation. No working scanner or deployment exists yet. The project name and software license are pending owner approval.
+Phase 1: technical feasibility prototype. No working scanner or deployment exists yet. The project name and software license are pending owner approval.
 
 - [Product specification](docs/product-spec.md)
 - [Architecture and feasibility](docs/architecture.md)
 - [Threat model and privacy](docs/threat-model.md)
 - [Quality gates](docs/quality-gates.md)
 - [Roadmap](docs/roadmap.md)
+
+## Local development
+
+Use Node.js 24 and npm.
+
+```sh
+npm ci
+npm run dev
+```
+
+The prototype validates GTIN-8/12/13/14 check digits without contacting a product database. UPC-E decoding/expansion is not implemented. A valid barcode does not identify a product or establish ingredient safety.
+
+```sh
+npm run check
+npm run typecheck
+npm test
+npm run build
+npm audit --audit-level=high
+npx playwright install chromium
+npm run test:e2e
+```
+
+The browser smoke test checks local manual validation and rejects external requests. The production build is static; no deployment has been configured.
