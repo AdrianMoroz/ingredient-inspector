@@ -79,6 +79,25 @@ section progress {
 nav {
 	flex-wrap: wrap;
 }
+.browser-help {
+	margin-top: 2rem;
+	padding-top: 1rem;
+	border-top: 1px solid currentColor;
+}
+.browser-help summary {
+	cursor: pointer;
+}
+.browser-help label,
+.browser-help input,
+.browser-help button {
+	display: block;
+	width: 100%;
+	box-sizing: border-box;
+	margin-block: 0.6rem;
+}
+button:disabled {
+	cursor: default;
+}
 .watchlist {
 	list-style: none;
 	padding: 0;
