@@ -14,7 +14,7 @@ The application is intended to be a static, install-optional progressive web app
 
 ## Status
 
-Phase 1: technical feasibility prototype. Live camera barcode and on-device OCR experiments exist; real-device validation and deployment are pending. The project name and software license are pending owner approval.
+Phase 1: technical feasibility prototype. Live camera barcode, on-device OCR and local ingredient watchlist experiments exist; real-device validation and deployment are pending. The project name and software license are pending owner approval.
 
 - [Product specification](docs/product-spec.md)
 - [Architecture and feasibility](docs/architecture.md)
@@ -23,6 +23,7 @@ Phase 1: technical feasibility prototype. Live camera barcode and on-device OCR 
 - [Roadmap](docs/roadmap.md)
 - [Camera experiment and manual test plan](docs/scanner-experiment.md)
 - [OCR experiment and manual test plan](docs/ocr-experiment.md)
+- [Watchlist and matching](docs/watchlist.md)
 
 ## Local development
 
@@ -33,7 +34,7 @@ npm ci
 npm run dev
 ```
 
-The prototype validates GTIN-8/12/13/14 check digits and reads EAN-13, EAN-8 and UPC-A using the camera. The ZXing WASM decoder runs in a worker and is served from the application origin on demand. No product database is contacted. Label OCR uses locally served Tesseract WASM and one selected language model (English, Lithuanian or Polish), loaded only after an image is selected. UPC-E decoding/expansion is not implemented. A valid barcode does not identify a product or establish ingredient safety.
+The prototype validates GTIN-8/12/13/14 check digits and reads EAN-13, EAN-8 and UPC-A using the camera. The ZXing WASM decoder runs in a worker and is served from the application origin on demand. No product database is contacted. Add custom watchlist terms and check them against the editable label text. The watchlist is saved locally when browser storage is available; labels are not saved. Label OCR uses locally served Tesseract WASM and one selected language model (English, Lithuanian or Polish), loaded only after an image is selected. UPC-E decoding/expansion is not implemented. A valid barcode does not identify a product or establish ingredient safety.
 
 ```sh
 npm run check

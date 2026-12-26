@@ -18,6 +18,7 @@
 - Deterministic matching and local watchlist with tests.
 - Product lookup/search where permitted, OCR/manual input fallback, source evidence.
 - Mobile UX, accessibility and localisation; no accounts or tracking.
+- Test Messenger and other in-app browser views on Android and iOS, including camera access, file picker, worker support, storage isolation and home-screen installation. Provide external-browser instructions without attempting to bypass host restrictions.
 
 ## Phase 3 — PWA and release readiness
 
