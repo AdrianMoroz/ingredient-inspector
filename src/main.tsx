@@ -1,12 +1,37 @@
 import { render } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { isValidGtin } from "./barcode";
 import { CameraScanner } from "./camera-scanner";
 import { LabelOcr } from "./label-ocr";
+import {
+	readWatchlist,
+	WATCHLIST_KEY,
+	type Watchlist,
+	writeWatchlist,
+} from "./watchlist";
+import { WatchlistPanel } from "./watchlist-panel";
 import "./style.css";
 
 function App() {
-	const [mode, setMode] = useState<"barcode" | "label">("barcode");
+	const [mode, setMode] = useState<"barcode" | "label" | "watchlist">(
+		"barcode",
+	);
+	const [watchlist, setWatchlist] = useState(() =>
+		readWatchlist(() => window.localStorage),
+	);
+	useEffect(() => {
+		const sync = (event: StorageEvent) => {
+			if (event.key === WATCHLIST_KEY || event.key === null)
+				setWatchlist(readWatchlist(() => window.localStorage));
+		};
+		window.addEventListener("storage", sync);
+		return () => window.removeEventListener("storage", sync);
+	}, []);
+	function updateWatchlist(terms: Watchlist) {
+		const saved = writeWatchlist(() => window.localStorage, terms);
+		setWatchlist({ terms, status: saved ? "ok" : "unavailable" });
+	}
+	const [labelText, setLabelText] = useState("");
 	const [barcode, setBarcode] = useState("");
 	const [result, setResult] = useState<string | null>(null);
 	return (
@@ -15,7 +40,7 @@ function App() {
 			<h1>Ingredient Inspector</h1>
 			<p>
 				This experiment reads retail barcodes and ingredient labels locally.
-				Product lookup and watchlists are not available yet.
+				Product lookup is not available yet.
 			</p>
 			<nav aria-label="Experiment mode">
 				<button
@@ -32,9 +57,22 @@ function App() {
 				>
 					Label OCR
 				</button>
+				<button
+					type="button"
+					aria-pressed={mode === "watchlist"}
+					onClick={() => setMode("watchlist")}
+				>
+					Watchlist ({watchlist.terms.length})
+				</button>
 			</nav>
 			{mode === "label" ? (
-				<LabelOcr />
+				<LabelOcr
+					terms={watchlist.terms}
+					text={labelText}
+					setText={setLabelText}
+				/>
+			) : mode === "watchlist" ? (
+				<WatchlistPanel watchlist={watchlist} onChange={updateWatchlist} />
 			) : (
 				<>
 					<CameraScanner

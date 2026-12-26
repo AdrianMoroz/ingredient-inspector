@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { IngredientResults } from "./ingredient-results";
 import { isSupportedImage, prepareImage } from "./ocr-image";
 import {
 	OCR_LANGUAGES,
@@ -6,12 +7,20 @@ import {
 	type OcrReply,
 	type OcrRequest,
 } from "./ocr-protocol";
+import { MAX_LABEL_LENGTH } from "./watchlist";
 
 type Session = { worker?: Worker; timeout?: number };
 
-export function LabelOcr() {
+export function LabelOcr({
+	terms,
+	text,
+	setText,
+}: {
+	terms: readonly string[];
+	text: string;
+	setText: (text: string) => void;
+}) {
 	const [language, setLanguage] = useState<OcrLanguage>("eng");
-	const [text, setText] = useState("");
 	const [status, setStatus] = useState("");
 	const [progress, setProgress] = useState<number | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -183,14 +192,12 @@ export function LabelOcr() {
 			<textarea
 				id="ingredient-text"
 				rows={8}
+				maxLength={MAX_LABEL_LENGTH}
 				disabled={busy}
 				value={text}
 				onInput={(event) => setText(event.currentTarget.value)}
 			/>
-			<p>
-				OCR can miss or misread ingredients. Check the original label. No
-				allergy safety verdict is provided.
-			</p>
+			{!busy && <IngredientResults text={text} terms={terms} />}
 		</section>
 	);
 }

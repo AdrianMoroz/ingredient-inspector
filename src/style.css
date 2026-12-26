@@ -76,3 +76,33 @@ section progress {
 	box-sizing: border-box;
 	margin-block: 0.6rem;
 }
+nav {
+	flex-wrap: wrap;
+}
+.watchlist {
+	list-style: none;
+	padding: 0;
+}
+.watchlist li {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	padding-block: 0.5rem;
+	border-bottom: 1px solid currentColor;
+}
+.watchlist li span {
+	flex: 1;
+	overflow-wrap: anywhere;
+}
+.watchlist li button {
+	width: auto;
+}
+.text-evidence {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+mark {
+	background: #f9db74;
+	color: #211a00;
+	font-weight: 600;
+}
