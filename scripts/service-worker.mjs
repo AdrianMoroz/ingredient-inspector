@@ -34,9 +34,9 @@ export function runServiceWorker(scope, config) {
 			return (
 				mime === "application/manifest+json" || mime === "application/json"
 			);
-		if (url.endsWith(".gz"))
+		if (url.endsWith(".traineddata"))
 			return [
-				"", // Some static servers omit the type for compressed model data.
+				"", // Some static servers omit the type for opaque model data.
 				"application/gzip",
 				"application/x-gzip",
 				"application/octet-stream",

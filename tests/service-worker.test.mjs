@@ -8,10 +8,10 @@ const prefix = `ingredient-inspector-static-v1:${root}:`;
 const files = {
 	"index.html": ["<html>app</html>", "text/html"],
 	"assets/index.js": ["console.log('app')", "text/javascript"],
-	"ocr/lang/eng.traineddata.gz": ["example data", "application/gzip"],
+	"ocr/lang/eng.traineddata": ["example data", "application/gzip"],
 };
 const core = ["index.html", "assets/index.js"];
-const lazy = ["ocr/lang/eng.traineddata.gz"];
+const lazy = ["ocr/lang/eng.traineddata"];
 const integrity = Object.fromEntries(
 	Object.entries(files).map(([name, [body]]) => [
 		name,

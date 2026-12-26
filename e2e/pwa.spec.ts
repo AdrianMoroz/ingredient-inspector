@@ -92,7 +92,15 @@ test("recognizes a label offline after downloading the English OCR files", async
 	await openReady(page);
 	await recognize(page);
 	const paths = await cachedPaths(page);
-	expect(paths).toContain("/ocr/lang/eng.traineddata.gz");
+	expect(paths).toContain("/ocr/lang/eng.traineddata");
+	// The verified asset must retain its internal gzip header; it must not
+	// have been transparently decoded by HTTP Content-Encoding.
+	const signature = await page.evaluate(async () => {
+		const response = await caches.match("/ocr/lang/eng.traineddata");
+		if (!response) throw new Error("Missing cached model");
+		return Array.from(new Uint8Array(await response.arrayBuffer()).slice(0, 2));
+	});
+	expect(signature).toEqual([31, 139]);
 	expect(paths).toContain("/ocr/worker.min.js");
 	expect(
 		paths.some(

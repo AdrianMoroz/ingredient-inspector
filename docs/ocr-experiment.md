@@ -4,7 +4,7 @@ The prototype reads a local JPEG, PNG or WebP file using Tesseract.js 7 and WebA
 
 ## Asset and resource boundaries
 
-- Dependencies and language data originate from the npm lockfile. The build copies the browser worker, three CPU-specific LSTM cores and English, Lithuanian and Polish language data to the static site's own origin. There are no CDN runtime dependencies.
+- Dependencies and language data originate from the npm lockfile. The build copies the browser worker, three CPU-specific LSTM cores and English, Lithuanian and Polish language data to the static site's own origin. There are no CDN runtime dependencies. Compressed language bytes are served as opaque .traineddata files, rather than .gz URLs that some static servers label as HTTP transport compression. Tesseract detects compression from the file signature and decompresses locally.
 - The OCR worker and selected model are loaded after image selection, not at page startup. The generated static OCR folder is approximately 19 MiB total; a single cold session needs one core (roughly 4 MiB before transport compression), a worker and one compressed model (roughly 2–3 MiB), not all variants.
 - A dedicated supervisor worker contains the Tesseract client and its recognition worker. The UI can cancel the session, and a 90-second deadline, mode switch, unmount or page hide terminates the supervisor.
 - Files are limited to 16 MiB and the longest edge of the normalized PNG is limited to 2500 pixels. This does not bound the browser's initial compressed-image decode allocation. Low-memory device behavior needs real testing.

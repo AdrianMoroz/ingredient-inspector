@@ -20,7 +20,9 @@ self.onmessage = async (event: MessageEvent<OcrRequest>) => {
 			corePath: new URL("core/", base).href,
 			langPath: new URL("lang/", base).href,
 			workerBlobURL: false,
-			gzip: true,
+			// The prepared .traineddata payload still contains gzip bytes; Tesseract
+			// detects gzip by magic bytes, independently of this URL suffix option.
+			gzip: false,
 			// The service worker caches static model files; avoid an additional IndexedDB copy.
 			cacheMethod: "none",
 			logger: ({ status, progress }) =>
