@@ -5,6 +5,8 @@ import { BrowserHelp } from "./browser-help";
 import { browserSupport, likelyInAppBrowser } from "./browser-support";
 import { CameraScanner } from "./camera-scanner";
 import { LabelOcr } from "./label-ocr";
+import type { Provider } from "./product-lookup";
+import { ProductLookupPanel } from "./product-lookup-panel";
 import {
 	readWatchlist,
 	WATCHLIST_KEY,
@@ -40,6 +42,8 @@ function App() {
 	const [browserIssue, setBrowserIssue] = useState(false);
 	const [labelText, setLabelText] = useState("");
 	const [barcode, setBarcode] = useState("");
+	const [provider, setProvider] = useState<Provider>("beauty");
+	const lookupEnabled = import.meta.env.VITE_PRODUCT_LOOKUP_ENABLED === "true";
 	const [result, setResult] = useState<string | null>(null);
 	return (
 		<main>
@@ -47,7 +51,9 @@ function App() {
 			<h1>Ingredient Inspector</h1>
 			<p>
 				This experiment reads retail barcodes and ingredient labels locally.
-				Product lookup is not available yet.
+				{lookupEnabled
+					? "Optional online product lookup is available."
+					: "Online lookup is not enabled yet."}
 			</p>
 			<nav aria-label="Experiment mode">
 				<button
@@ -133,6 +139,19 @@ function App() {
 						<button type="submit">Validate barcode</button>
 					</form>
 					<p role="status">{result}</p>
+					<ProductLookupPanel
+						key={`${barcode.trim()}-${provider}`}
+						barcode={barcode.trim()}
+						provider={provider}
+						setProvider={setProvider}
+						terms={watchlist.terms}
+						enabled={lookupEnabled}
+						onLookup={() => setResult(null)}
+						onManual={() => {
+							setLabelText("");
+							setMode("label");
+						}}
+					/>
 				</>
 			)}
 			<BrowserHelp

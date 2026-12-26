@@ -14,7 +14,7 @@ The application is intended to be a static, install-optional progressive web app
 
 ## Status
 
-Phase 1: technical feasibility prototype. Live camera barcode, on-device OCR and local ingredient watchlist experiments exist; real-device validation and deployment are pending. The project name and software license are pending owner approval.
+Phase 1: technical feasibility prototype. Live camera barcode, on-device OCR and local ingredient watchlist experiments exist; a gated online product lookup adapter is implemented; real-device validation and deployment are pending. The project name and software license are pending owner approval.
 
 - [Product specification](docs/product-spec.md)
 - [Architecture and feasibility](docs/architecture.md)
@@ -25,6 +25,7 @@ Phase 1: technical feasibility prototype. Live camera barcode, on-device OCR and
 - [OCR experiment and manual test plan](docs/ocr-experiment.md)
 - [Watchlist and matching](docs/watchlist.md)
 - [In-app browser compatibility and device test plan](docs/browser-compatibility.md)
+- [Product lookup feasibility, API compliance and activation checklist](docs/product-lookup.md)
 
 ## Local development
 
@@ -35,7 +36,7 @@ npm ci
 npm run dev
 ```
 
-The prototype validates GTIN-8/12/13/14 check digits and reads EAN-13, EAN-8 and UPC-A using the camera. The ZXing WASM decoder runs in a worker and is served from the application origin on demand. No product database is contacted. Add custom watchlist terms and check them against the editable label text. The watchlist is saved locally when browser storage is available; labels are not saved. Label OCR uses locally served Tesseract WASM and one selected language model (English, Lithuanian or Polish), loaded only after an image is selected. UPC-E decoding/expansion is not implemented. A valid barcode does not identify a product or establish ingredient safety.
+The prototype validates GTIN-8/12/13/14 check digits and reads EAN-13, EAN-8 and UPC-A using the camera. The ZXing WASM decoder runs in a worker and is served from the application origin on demand. No product database is contacted by default. Online lookup is disabled pending provider confirmation and activation; when enabled, it is always user-initiated. Add custom watchlist terms and check them against the editable label text. The watchlist is saved locally when browser storage is available; labels are not saved. Label OCR uses locally served Tesseract WASM and one selected language model (English, Lithuanian or Polish), loaded only after an image is selected. UPC-E decoding/expansion is not implemented. A valid barcode does not identify a product or establish ingredient safety.
 
 ```sh
 npm run check
@@ -47,4 +48,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The browser tests check local manual validation, synthetic camera decoding, permission denial, cancellation, synthetic label recognition and same-origin requests. Real phone camera reliability and latency still require manual testing. The production build is static; no deployment has been configured.
+The browser tests check local manual validation, synthetic camera decoding, permission denial, cancellation, synthetic label recognition, same-origin requests and mocked online lookup. Playwright builds a separate test-only output directory with otherwise-disabled lookup enabled; no CI test contacts live product databases. Real phone camera reliability and latency still require manual testing. The production build is static; no deployment has been configured.

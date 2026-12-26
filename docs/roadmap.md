@@ -16,7 +16,7 @@
 ## Phase 2 — Minimal product
 
 - Deterministic matching and local watchlist with tests.
-- Product lookup/search where permitted, OCR/manual input fallback, source evidence.
+- Barcode lookup adapter and source evidence implemented behind an opt-in build flag; obtain provider confirmation and test in browsers before enabling. Product-name search remains future work (check current separate search API availability and terms).
 - Mobile UX, accessibility and localisation; no accounts or tracking.
 - Test Messenger and other in-app browser views on Android and iOS, including camera access, file picker, worker support, storage isolation and home-screen installation. Browser help, capability checks and manual fallbacks are implemented in the prototype; verify them on devices without attempting to bypass host restrictions.
 
