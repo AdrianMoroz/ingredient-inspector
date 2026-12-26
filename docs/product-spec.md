@@ -22,10 +22,10 @@ Reduce the effort of locating specific, user-selected terms (e.g. geraniol) in d
 
 ## Result semantics
 
-| State | Meaning |
-| --- | --- |
-| Match found | A selected term or reviewed alias appears in the available evidence. |
-| No matches detected | No selected term was identified in the available evidence; absence is not established. |
+| State                    | Meaning                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------- |
+| Match found              | A selected term or reviewed alias appears in the available evidence.                    |
+| No matches detected      | No selected term was identified in the available evidence; absence is not established.  |
 | Insufficient information | Data is missing, unverified, unreadable or otherwise inadequate for a meaningful check. |
 
 Uncertain OCR and possible matches must remain distinguishable from confirmed text matches. Never display a green safety verdict. Database timestamps are record modification times, not proof of current formulation.
