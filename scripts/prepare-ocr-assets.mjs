@@ -31,3 +31,5 @@ for (const lang of ["eng", "lit", "pol"]) {
 		join(root, "lang", `${lang}.traineddata`),
 	);
 }
+
+await import("./prepare-paddle-assets.mjs");

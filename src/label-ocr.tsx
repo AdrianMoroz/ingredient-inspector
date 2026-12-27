@@ -35,6 +35,7 @@ export function LabelOcr({
 	text: string;
 	setText: (text: string) => void;
 }) {
+	const [engine, setEngine] = useState<"tesseract" | "paddle">("tesseract");
 	const [language, setLanguage] = useState<OcrLanguage>("eng");
 	const [status, setStatus] = useState("");
 	const [progress, setProgress] = useState<number | null>(null);
@@ -97,7 +98,9 @@ export function LabelOcr({
 		const fail = () => {
 			if (active()) {
 				stop(
-					"Could not read the image. Try another photo or enter the ingredients manually.",
+					engine === "paddle"
+						? "Experimental OCR could not read the image. Select Tesseract and try again, or enter the ingredients manually."
+						: "Could not read the image. Try another photo or enter the ingredients manually.",
 				);
 				onBrowserIssue();
 			}
@@ -116,14 +119,13 @@ export function LabelOcr({
 				session.imageAbort.signal,
 			);
 			if (!active()) return;
-			setStatus("Loading local OCR engine and selected language…");
-			const worker = new Worker(new URL("./ocr.worker.ts", import.meta.url), {
-				type: "module",
-			});
-			session.worker = worker;
-			worker.onmessage = (event: MessageEvent<OcrReply>) => {
+			setStatus(
+				engine === "paddle"
+					? "Loading experimental local PaddleOCR models…"
+					: "Loading local OCR engine and selected language…",
+			);
+			const handleReply = (message: OcrReply) => {
 				if (!active()) return;
-				const message = event.data;
 				if (message.type === "error") {
 					fail();
 				} else if (message.type === "progress") {
@@ -151,13 +153,24 @@ export function LabelOcr({
 					);
 				}
 			};
-			worker.onerror = fail;
-			worker.onmessageerror = fail;
 			const assetBase = new URL(
 				"ocr/",
 				new URL(import.meta.env.BASE_URL, window.location.href),
 			).href;
 			const request: OcrRequest = { ...images, language, assetBase };
+			const worker =
+				engine === "paddle"
+					? new Worker(new URL("./paddle.worker.ts", import.meta.url), {
+							type: "module",
+						})
+					: new Worker(new URL("./ocr.worker.ts", import.meta.url), {
+							type: "module",
+						});
+			session.worker = worker;
+			worker.onmessage = (event: MessageEvent<OcrReply>) =>
+				handleReply(event.data);
+			worker.onerror = fail;
+			worker.onmessageerror = fail;
 			worker.postMessage(request);
 		} catch {
 			fail();
@@ -194,11 +207,31 @@ export function LabelOcr({
 					ingredients below.
 				</p>
 			)}
+			<label htmlFor="ocr-engine">OCR engine</label>
+			<select
+				id="ocr-engine"
+				value={engine}
+				disabled={busy || !available}
+				onChange={(event) => {
+					setEngine(
+						event.currentTarget.value === "paddle" ? "paddle" : "tesseract",
+					);
+				}}
+			>
+				<option value="tesseract">Tesseract (standard)</option>
+				<option value="paddle">PP-OCRv6 Small (experimental)</option>
+			</select>
+			{engine === "paddle" && (
+				<p>
+					Multilingual model. First use may download around 45 MB of local OCR
+					assets. If it fails, switch back to Tesseract. No photos are uploaded.
+				</p>
+			)}
 			<label htmlFor="ocr-language">Label language</label>
 			<select
 				id="ocr-language"
 				value={language}
-				disabled={busy || !available}
+				disabled={busy || !available || engine === "paddle"}
 				onChange={(event) => {
 					const selected = OCR_LANGUAGES.find(
 						(item) => item === event.currentTarget.value,

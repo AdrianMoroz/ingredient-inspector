@@ -21,3 +21,9 @@
   ! Cache-Control
   Cache-Control: no-store
   Content-Type: application/json
+
+/ocr/paddle/det.onnx
+  Content-Type: application/octet-stream
+
+/ocr/paddle/rec.onnx
+  Content-Type: application/octet-stream

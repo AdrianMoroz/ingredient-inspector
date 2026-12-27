@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-for (const fallback of [false, true]) {
-	test(`recognizes an ingredient label locally with ${fallback ? "image element fallback" : "deferred model loading"}`, async ({
+for (const mode of ["standard", "fallback", "paddle"] as const) {
+	const fallback = mode === "fallback";
+	const paddle = mode === "paddle";
+	test(`recognizes an ingredient label locally with ${paddle ? "experimental PaddleOCR" : fallback ? "image element fallback" : "deferred model loading"}`, async ({
 		page,
 	}) => {
 		if (fallback)
@@ -15,9 +17,13 @@ for (const fallback of [false, true]) {
 		page.context().on("request", (request) => requests.push(request.url()));
 		await page.goto("/");
 		await page.getByRole("button", { name: "Label OCR" }).click();
+		if (paddle) await page.getByLabel("OCR engine").selectOption("paddle");
 		expect(
 			requests.some(
-				(url) => url.includes("/ocr/") || url.includes("ocr.worker"),
+				(url) =>
+					url.includes("/ocr/") ||
+					url.includes("ocr.worker") ||
+					url.includes("paddle.worker"),
 			),
 		).toBe(false);
 
@@ -61,11 +67,19 @@ for (const fallback of [false, true]) {
 		await text.fill("Aqua, Glycerin, Geraniol");
 		await expect(text).toHaveValue("Aqua, Glycerin, Geraniol");
 		expect(requests.some((url) => url.includes("/ocr/worker.min.js"))).toBe(
-			true,
+			!paddle,
 		);
+		if (paddle) {
+			expect(requests.some((url) => url.includes("/ocr/paddle/det.onnx"))).toBe(
+				true,
+			);
+			expect(requests.some((url) => url.includes("/ocr/paddle/rec.onnx"))).toBe(
+				true,
+			);
+		}
 		expect(
 			requests.some((url) => url.includes("/ocr/lang/eng.traineddata")),
-		).toBe(true);
+		).toBe(!paddle);
 		expect(
 			requests.some(
 				(url) =>

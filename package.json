@@ -20,6 +20,7 @@
 		"@tesseract.js-data/eng": "1.0.0",
 		"@tesseract.js-data/lit": "1.0.0",
 		"@tesseract.js-data/pol": "1.0.0",
+		"onnxruntime-web": "1.24.3",
 		"preact": "11.3.0",
 		"tesseract.js": "7.0.0",
 		"zxing-wasm": "3.1.9"
@@ -27,6 +28,7 @@
 	"devDependencies": {
 		"@biomejs/biome": "2.6.12",
 		"@playwright/test": "1.66.1",
+		"js-yaml": "4.3.3",
 		"typescript": "7.1.2",
 		"vite": "8.4.6",
 		"vitest": "5.1.2"

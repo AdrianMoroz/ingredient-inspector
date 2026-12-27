@@ -35,6 +35,7 @@ export async function buildServiceWorker(dir) {
 	if (
 		!lazy.some((path) => path.includes("decoder.worker-")) ||
 		!lazy.some((path) => path.includes("ocr.worker-")) ||
+		!lazy.some((path) => path.includes("paddle.worker-")) ||
 		!lazy.some((path) => path.endsWith(".wasm"))
 	)
 		throw new Error("Expected deferred worker assets are missing");
