@@ -28,7 +28,11 @@ function setup(overrides = {}) {
 		addEventListener: (name, fn) => {
 			events[name] = fn;
 		},
-		clients: { claim: vi.fn(async () => {}) },
+		clients: {
+			claim: vi.fn(async () => {}),
+			matchAll: vi.fn(async () => [{ id: "one", url: root }]),
+		},
+		skipWaiting: vi.fn(async () => {}),
 		caches: {
 			open: vi.fn(async (name) => {
 				if (!caches.has(name)) caches.set(name, new Map());
@@ -79,7 +83,18 @@ function setup(overrides = {}) {
 		});
 		return promise;
 	};
-	return { scope, caches, lifecycle, request };
+	const message = (data, source = { id: "one", postMessage: vi.fn() }) => {
+		let promise;
+		events.message({
+			data,
+			source,
+			waitUntil: (value) => {
+				promise = value;
+			},
+		});
+		return { promise, source };
+	};
+	return { scope, caches, lifecycle, request, message };
 }
 
 describe("versioned offline asset cache", () => {
@@ -120,6 +135,7 @@ describe("versioned offline asset cache", () => {
 			request("https://world.openfoodfacts.org/api/v3/product/123"),
 		).toBeUndefined();
 		expect(request(`${root}api/private`)).toBeUndefined();
+		expect(request(`${root}version.json`)).toBeUndefined();
 		expect(request(`${root}assets/index.js?private=1`)).toBeUndefined();
 		expect(
 			request(`${root}assets/index.js`, { method: "POST" }),
@@ -157,5 +173,37 @@ describe("versioned offline asset cache", () => {
 			[`${prefix}new`, "other-app"].sort(),
 		);
 		expect(scope.clients.claim).toHaveBeenCalledOnce();
+	});
+});
+
+describe("explicit release activation", () => {
+	it("activates only the requested version from the sole app window", async () => {
+		const { scope, message } = setup();
+		await message({ type: "ACTIVATE_UPDATE", version: "new" }).promise;
+		expect(scope.skipWaiting).toHaveBeenCalledOnce();
+	});
+	it("refuses a stale version, unknown source or additional window", async () => {
+		const { scope, message } = setup();
+		const mismatch = message({ type: "ACTIVATE_UPDATE", version: "old" });
+		await mismatch.promise;
+		expect(mismatch.source.postMessage).toHaveBeenCalledWith({
+			type: "UPDATE_BLOCKED",
+			reason: "version-changed",
+		});
+		await message(
+			{ type: "ACTIVATE_UPDATE", version: "new" },
+			{ id: "unknown", postMessage: vi.fn() },
+		).promise;
+		scope.clients.matchAll.mockResolvedValue([
+			{ id: "one", url: root },
+			{ id: "two", url: root },
+		]);
+		const blocked = message({ type: "ACTIVATE_UPDATE", version: "new" });
+		await blocked.promise;
+		expect(blocked.source.postMessage).toHaveBeenCalledWith({
+			type: "UPDATE_BLOCKED",
+			reason: "other-windows",
+		});
+		expect(scope.skipWaiting).not.toHaveBeenCalled();
 	});
 });
