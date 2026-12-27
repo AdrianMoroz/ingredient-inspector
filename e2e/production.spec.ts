@@ -27,6 +27,14 @@ test("production uses restrictive headers, canonical routing and no online looku
 	expect(new URL(redirect.headers().location, page.url()).pathname).toBe("/");
 	const worker = await request.get("/sw.js");
 	expect(worker.headers()["cache-control"]).toBe("no-cache");
+	const metadata = await request.get("/version.json");
+	expect(metadata.headers()["cache-control"]).toBe("no-store");
+	const { version } = await metadata.json();
+	expect(version).toMatch(/^[a-f0-9]{24}$/);
+	expect(
+		await page.locator('meta[name="app-build"]').getAttribute("content"),
+	).toBe(version);
+	await expect(page.getByText("Up to date at last check.")).toBeVisible();
 	const model = await request.get("/ocr/lang/eng.traineddata");
 	expect(model.headers()["content-type"]).toBe("application/octet-stream");
 	expect(model.headers()["cache-control"]).toBe("no-cache");
