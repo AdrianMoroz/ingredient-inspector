@@ -130,3 +130,168 @@ export async function prepareImage(
 		image.release();
 	}
 }
+
+export type CropRegion = {
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+};
+export const FULL_REGION: CropRegion = { left: 0, top: 0, right: 1, bottom: 1 };
+
+export function cropDimensions(
+	width: number,
+	height: number,
+	region: CropRegion,
+) {
+	if (
+		!Number.isFinite(width) ||
+		!Number.isFinite(height) ||
+		width < 1 ||
+		height < 1 ||
+		!Object.values(region).every(
+			(n) => Number.isFinite(n) && n >= 0 && n <= 1,
+		) ||
+		region.right <= region.left ||
+		region.bottom <= region.top
+	)
+		throw new Error("Invalid crop");
+	const x = Math.floor(region.left * width);
+	const y = Math.floor(region.top * height);
+	return {
+		x,
+		y,
+		width: Math.max(1, Math.ceil(region.right * width) - x),
+		height: Math.max(1, Math.ceil(region.bottom * height) - y),
+	};
+}
+
+/** Crop before scaling, preserving small text instead of resizing the whole photo. */
+export function ocrDimensions(width: number, height: number, cropped: boolean) {
+	const scale = Math.min(
+		cropped ? 3 : 2,
+		3600 / Math.max(width, height),
+		Math.sqrt(6_000_000 / (width * height)),
+	);
+	return {
+		width: Math.max(1, Math.floor(width * scale)),
+		height: Math.max(1, Math.floor(height * scale)),
+	};
+}
+
+/** Percentile contrast stretch and modest unsharp masking, without inventing text. */
+export function enhanceOcrPixels(
+	data: Uint8ClampedArray,
+	width: number,
+	height: number,
+) {
+	const count = width * height;
+	if (!Number.isSafeInteger(count) || count < 1 || data.length !== count * 4)
+		throw new Error("Invalid pixels");
+	const gray = new Uint8Array(count);
+	const histogram = new Uint32Array(256);
+	for (let i = 0; i < count; i++) {
+		const j = i * 4;
+		const value = Math.round(
+			0.299 * data[j] + 0.587 * data[j + 1] + 0.114 * data[j + 2],
+		);
+		gray[i] = value;
+		histogram[value]++;
+	}
+	const cutoff = Math.floor(count * 0.01);
+	let low = 0,
+		high = 255,
+		sum = 0;
+	for (; low < 255; low++) {
+		sum += histogram[low];
+		if (sum > cutoff) break;
+	}
+	sum = 0;
+	for (; high > low; high--) {
+		sum += histogram[high];
+		if (sum > cutoff) break;
+	}
+	const range = high - low;
+	if (range < 8) return;
+	for (let i = 0; i < count; i++)
+		gray[i] = Math.round(
+			Math.max(0, Math.min(255, ((gray[i] - low) * 255) / range)),
+		);
+	// A 3x3 neighborhood sharpens glyph edges without thresholding away faint strokes.
+	for (let y = 0; y < height; y++) {
+		for (let x = 0; x < width; x++) {
+			const i = y * width + x;
+			const center = gray[i];
+			let value = center;
+			if (x > 0 && x < width - 1 && y > 0 && y < height - 1) {
+				const sum =
+					gray[i - width - 1] +
+					gray[i - width] +
+					gray[i - width + 1] +
+					gray[i - 1] +
+					center +
+					gray[i + 1] +
+					gray[i + width - 1] +
+					gray[i + width] +
+					gray[i + width + 1];
+				value = Math.max(0, Math.min(255, center + 1.6 * (center - sum / 9)));
+			}
+			const j = i * 4;
+			data[j] = data[j + 1] = data[j + 2] = value;
+		}
+	}
+}
+
+function png(canvas: HTMLCanvasElement): Promise<Blob> {
+	return new Promise((resolve, reject) =>
+		canvas.toBlob(
+			(blob) =>
+				blob ? resolve(blob) : reject(new Error("Image encoding failed")),
+			"image/png",
+		),
+	);
+}
+
+export async function prepareOcrImage(
+	file: File,
+	region: CropRegion,
+	signal?: AbortSignal,
+) {
+	if (!isSupportedImage(file)) throw new Error("Unsupported image");
+	const image = await decodeLocalImage(file, signal);
+	const canvas = document.createElement("canvas");
+	try {
+		const crop = cropDimensions(image.width, image.height, region);
+		const cropped = crop.width < image.width || crop.height < image.height;
+		const output = ocrDimensions(crop.width, crop.height, cropped);
+		canvas.width = output.width;
+		canvas.height = output.height;
+		const ctx = canvas.getContext("2d", { willReadFrequently: true });
+		if (!ctx) throw new Error("Image canvas unavailable");
+		ctx.fillStyle = "white";
+		ctx.fillRect(0, 0, output.width, output.height);
+		ctx.imageSmoothingQuality = "high";
+		ctx.drawImage(
+			image.source,
+			crop.x,
+			crop.y,
+			crop.width,
+			crop.height,
+			0,
+			0,
+			output.width,
+			output.height,
+		);
+		const original = await png(canvas);
+		if (signal?.aborted) throw new Error("Image processing cancelled");
+		const pixels = ctx.getImageData(0, 0, output.width, output.height);
+		enhanceOcrPixels(pixels.data, output.width, output.height);
+		ctx.putImageData(pixels, 0, 0);
+		const enhanced = await png(canvas);
+		if (signal?.aborted) throw new Error("Image processing cancelled");
+		return { original, enhanced, cropped };
+	} finally {
+		image.release();
+		canvas.width = canvas.height = 0;
+	}
+}

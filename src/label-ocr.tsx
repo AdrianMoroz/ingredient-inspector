@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { inspectIngredients } from "./ingredient-match";
 import { IngredientResults } from "./ingredient-results";
-import { isSupportedImage, prepareImage } from "./ocr-image";
+import { LabelCrop } from "./label-crop";
+import {
+	type CropRegion,
+	FULL_REGION,
+	isSupportedImage,
+	prepareOcrImage,
+} from "./ocr-image";
 import {
 	OCR_LANGUAGES,
 	type OcrLanguage,
@@ -32,6 +39,10 @@ export function LabelOcr({
 	const [status, setStatus] = useState("");
 	const [progress, setProgress] = useState<number | null>(null);
 	const [busy, setBusy] = useState(false);
+	const [photo, setPhoto] = useState<File | null>(null);
+	const [region, setRegion] = useState<CropRegion>(FULL_REGION);
+	const [alternate, setAlternate] = useState("");
+	const alternateMatches = inspectIngredients(alternate, terms).found;
 	const current = useRef<Session | null>(null);
 
 	const release = useCallback(() => {
@@ -69,7 +80,7 @@ export function LabelOcr({
 		};
 	}, [release, stop]);
 
-	async function recognize(file: File) {
+	async function recognize(file: File, selected: CropRegion) {
 		if (!available || current.current) return;
 		if (!isSupportedImage(file)) {
 			setStatus("Choose a JPEG, PNG or WebP image up to 16 MiB.");
@@ -78,6 +89,7 @@ export function LabelOcr({
 		const session: Session = {};
 		current.current = session;
 		setText("");
+		setAlternate("");
 		setBusy(true);
 		setProgress(null);
 		setStatus("Preparing image…");
@@ -95,10 +107,14 @@ export function LabelOcr({
 				stop("Label recognition timed out. Try a smaller, clearer photo.");
 				onBrowserIssue();
 			}
-		}, 90000);
+		}, 150000);
 		try {
 			session.imageAbort = new AbortController();
-			const image = await prepareImage(file, session.imageAbort.signal);
+			const images = await prepareOcrImage(
+				file,
+				selected,
+				session.imageAbort.signal,
+			);
 			if (!active()) return;
 			setStatus("Loading local OCR engine and selected language…");
 			const worker = new Worker(new URL("./ocr.worker.ts", import.meta.url), {
@@ -113,7 +129,7 @@ export function LabelOcr({
 				} else if (message.type === "progress") {
 					setStatus(
 						message.stage === "recognizing text"
-							? "Recognising text…"
+							? `Recognising text (pass ${message.pass} of 2)…`
 							: "Preparing local OCR…",
 					);
 					setProgress(
@@ -122,7 +138,12 @@ export function LabelOcr({
 							: null,
 					);
 				} else {
-					setText(message.text);
+					setText(message.text.slice(0, MAX_LABEL_LENGTH));
+					setAlternate(
+						message.alternate.trim() !== message.text.trim()
+							? message.alternate.slice(0, MAX_LABEL_LENGTH)
+							: "",
+					);
 					stop(
 						message.text.trim()
 							? "Text recognised. Review and correct it against the packaging."
@@ -136,7 +157,7 @@ export function LabelOcr({
 				"ocr/",
 				new URL(import.meta.env.BASE_URL, window.location.href),
 			).href;
-			const request: OcrRequest = { image, language, assetBase };
+			const request: OcrRequest = { ...images, language, assetBase };
 			worker.postMessage(request);
 		} catch {
 			fail();
@@ -147,15 +168,25 @@ export function LabelOcr({
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
 		input.value = "";
-		if (file) void recognize(file);
+		if (!file || current.current) return;
+		if (!isSupportedImage(file)) {
+			setStatus("Choose a JPEG, PNG or WebP image up to 16 MiB.");
+			return;
+		}
+		setPhoto(file);
+		setText("");
+		setRegion(FULL_REGION);
+		setStatus("Select the ingredients or read the whole photo.");
+		setAlternate("");
 	}
 
 	return (
 		<section aria-label="Ingredient label recognition">
 			<h2>Read ingredients</h2>
 			<p>
-				Photograph only the ingredient list, with clear, well-lit text. The
-				first use downloads the local OCR engine and selected language.
+				Photograph the ingredients in sharp focus. Select the list in the photo
+				for a closer reading. The first use downloads the local OCR engine and
+				selected language.
 			</p>
 			{!available && (
 				<p>
@@ -196,6 +227,39 @@ export function LabelOcr({
 				disabled={busy || !available}
 				onChange={onFile}
 			/>
+			{photo && (
+				<>
+					<LabelCrop
+						file={photo}
+						region={region}
+						setRegion={(next) => {
+							setRegion(next);
+							setText("");
+							setAlternate("");
+							setStatus("Selection changed. Read the ingredients again.");
+						}}
+						disabled={busy}
+					/>
+					<button
+						type="button"
+						disabled={busy}
+						onClick={() => void recognize(photo, region)}
+					>
+						Read ingredients from photo
+					</button>
+					<button
+						type="button"
+						disabled={busy}
+						onClick={() => {
+							setPhoto(null);
+							setRegion(FULL_REGION);
+							setStatus("");
+						}}
+					>
+						Remove photo
+					</button>
+				</>
+			)}
 			{busy && (
 				<button
 					type="button"
@@ -218,6 +282,31 @@ export function LabelOcr({
 				onInput={(event) => setText(event.currentTarget.value)}
 			/>
 			{!busy && <IngredientResults text={text} terms={terms} />}
+			{!busy && alternate && (
+				<details
+					open={alternateMatches.some(
+						(term) => !inspectIngredients(text, terms).found.includes(term),
+					)}
+				>
+					<summary>Second OCR reading (compare against the label)</summary>
+					{alternateMatches.length > 0 && (
+						<p>
+							Watchlist terms in this separate reading:{" "}
+							{alternateMatches.join(", ")}. Verify against the packaging.
+						</p>
+					)}
+					<p class="text-evidence">{alternate}</p>
+					<button
+						type="button"
+						onClick={() => {
+							setAlternate(text);
+							setText(alternate);
+						}}
+					>
+						Use this reading instead
+					</button>
+				</details>
+			)}
 		</section>
 	);
 }
