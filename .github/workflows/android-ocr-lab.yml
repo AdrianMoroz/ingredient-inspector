@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -28,7 +28,9 @@ jobs:
           set -euo pipefail
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358'
+          if [[ ! -d "$ANDROID_HOME/platforms/android-35" || ! -d "$ANDROID_HOME/build-tools/35.0.0" || ! -d "$ANDROID_HOME/ndk/29.0.14206865" ]]; then
+            sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;29.0.14206865'
+          fi
           curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-8.9-bin.zip -o "$RUNNER_TEMP/gradle.zip"
           echo "d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab  $RUNNER_TEMP/gradle.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
@@ -36,7 +38,7 @@ jobs:
       - name: Compile the native OCR worker
         run: |
           set -euo pipefail
-          bash experiments/android-ocr/scripts/build_native.sh .llama-upstream "$ANDROID_HOME/ndk/28.2.13676358"
+          bash experiments/android-ocr/scripts/build_native.sh .llama-upstream "$ANDROID_HOME/ndk/29.0.14206865"
           mkdir -p experiments/android-ocr/app/src/main/assets/licenses
           cp .llama-upstream/LICENSE experiments/android-ocr/app/src/main/assets/licenses/llama.cpp.txt
       - name: Build ARM64 test APK

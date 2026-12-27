@@ -43,7 +43,7 @@ allergy safety tool.** This is a raw transcription and performance experiment.
 ## Build and verification
 
 The standalone Gradle project uses AGP 8.7.3, Gradle 8.9, Java 17, Android
-SDK 35, NDK 28.2.13676358, and a pinned llama.cpp revision
+SDK 35, NDK 29.0.14206865, and a pinned llama.cpp revision
 `3c13a6e30951f860e91391cc898ed1407daa3c73`. The workflow builds a debug ARM64
 APK without model files, verifies its signature and absence of INTERNET
 permission, and uploads an APK and SHA-256. No upload of user photographs.
