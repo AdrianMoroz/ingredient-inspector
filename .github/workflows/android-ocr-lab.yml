@@ -71,14 +71,9 @@ jobs:
         working-directory: experiments/android-ocr
         run: |
           set -euo pipefail
-          args=()
-          if [[ ! -f gradle/verification-metadata.xml || ! -f app/gradle.lockfile ]]; then
-            echo "::warning::Dependency bootstrap only; generated hashes and lockfiles require review. No APK will be distributed."
-            args+=(--write-locks --write-verification-metadata sha256)
-          else
-            args+=(--dependency-verification strict)
-          fi
-          gradle --no-daemon "-PocrLabAbi=$ABI" "${args[@]}" :app:assembleOfflineRelease :app:assembleBenchmarkRelease :app:lintOfflineRelease :app:lintBenchmarkRelease :app:runtimeInventory :app:assembleOfflineDebug :app:assembleOfflineDebugAndroidTest
+          test -s gradle/verification-metadata.xml
+          test -s app/gradle.lockfile
+          gradle --no-daemon "-PocrLabAbi=$ABI" --dependency-verification strict :app:assembleOfflineRelease :app:assembleBenchmarkRelease :app:lintOfflineRelease :app:lintBenchmarkRelease :app:runtimeInventory :app:assembleOfflineDebug :app:assembleOfflineDebugAndroidTest
       - name: Resolve runtime vulnerability report
         working-directory: experiments/android-ocr
         run: python3 scripts/scan_inventory.py app/build/reports/runtime-inventory.json app/build/reports/osv-runtime.json
