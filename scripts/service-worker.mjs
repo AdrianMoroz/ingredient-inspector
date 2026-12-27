@@ -84,6 +84,30 @@ export function runServiceWorker(scope, config) {
 			})(),
 		);
 	});
+	// Only an explicit request from the sole open app window may activate an
+	// update early. Other windows may be scanning or editing unsaved text.
+	scope.addEventListener("message", (event) => {
+		if (event.data?.type !== "ACTIVATE_UPDATE" || !event.source?.id) return;
+		event.waitUntil(
+			(async () => {
+				const windows = (
+					await scope.clients.matchAll({
+						type: "window",
+						includeUncontrolled: true,
+					})
+				).filter((client) => client.url.startsWith(root.href));
+				if (!windows.some((client) => client.id === event.source.id)) return;
+				if (event.data.version !== config.version || windows.length !== 1) {
+					event.source.postMessage({
+						type: "UPDATE_BLOCKED",
+						reason: windows.length !== 1 ? "other-windows" : "version-changed",
+					});
+					return;
+				}
+				await scope.skipWaiting();
+			})(),
+		);
+	});
 	scope.addEventListener("activate", (event) => {
 		event.waitUntil(
 			(async () => {
