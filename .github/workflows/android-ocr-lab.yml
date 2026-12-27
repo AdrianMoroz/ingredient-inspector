@@ -1,0 +1,236 @@
+name: Android OCR Lab
+on:
+  pull_request:
+    paths:
+      - "experiments/android-ocr/**"
+      - ".github/workflows/android-ocr-lab.yml"
+  workflow_dispatch:
+    inputs:
+      prepare_unsigned_candidate:
+        description: "Prepare ARM64 APKs for local signing (public-repo artifact, research only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    env:
+      ABI: ${{ matrix.abi }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 3c13a6e30951f860e91391cc898ed1407daa3c73
+          path: .llama-upstream
+          persist-credentials: false
+      - name: Install pinned build tools
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          # Hosted runners expose sdkmanager but not necessarily its sibling utilities.
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          if [[ ! -x "$analyzer" ]]; then
+            analyzer="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/apkanalyzer' -print | sort -V | tail -n 1)"
+          fi
+          if [[ ! -x "$analyzer" ]]; then
+            echo "::error::Android SDK apkanalyzer is missing or not executable"
+            exit 1
+          fi
+          echo "APK_ANALYZER=$analyzer" >> "$GITHUB_ENV"
+          dirname "$analyzer" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          if [[ ! -d "$ANDROID_HOME/platforms/android-35" || ! -d "$ANDROID_HOME/build-tools/35.0.0" || ! -d "$ANDROID_HOME/ndk/29.0.14206865" ]]; then
+            sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;29.0.14206865'
+          fi
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-8.9-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab  $RUNNER_TEMP/gradle.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.9/bin" >> "$GITHUB_PATH"
+      - name: Host import regression tests
+        working-directory: experiments/android-ocr
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          javac -d "$tmp" app/src/main/java/lt/adrianmoroz/ocrbench/ModelFiles.java tests/ModelFilesTest.java
+          java -cp "$tmp" lt.adrianmoroz.ocrbench.ModelFilesTest
+          python3 tests/test_apk_inspection.py
+      - name: Compile the native OCR worker
+        run: |
+          set -euo pipefail
+          bash experiments/android-ocr/scripts/build_native.sh .llama-upstream "$ANDROID_HOME/ndk/29.0.14206865" "$ABI"
+          mkdir -p experiments/android-ocr/app/src/main/assets/licenses
+          cp .llama-upstream/LICENSE experiments/android-ocr/app/src/main/assets/licenses/llama.cpp.txt
+      - name: Build non-debuggable candidates and resolve inventory
+        working-directory: experiments/android-ocr
+        run: |
+          set -euo pipefail
+          test -s gradle/verification-metadata.xml
+          test -s app/gradle.lockfile
+          gradle --no-daemon "-PocrLabAbi=$ABI" --dependency-verification strict :app:assembleOfflineRelease :app:assembleBenchmarkRelease :app:lintOfflineRelease :app:lintBenchmarkRelease :app:runtimeInventory :app:assembleOfflineDebug :app:assembleOfflineDebugAndroidTest
+      - name: Resolve runtime vulnerability report
+        working-directory: experiments/android-ocr
+        run: python3 scripts/scan_inventory.py app/build/reports/runtime-inventory.json app/build/reports/osv-runtime.json
+      - name: Sign ephemeral candidates and inspect merged manifests and ELF files
+        working-directory: experiments/android-ocr
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/lab.jks" -storepass changeit -keypass changeit -alias lab -keyalg RSA -keysize 3072 -validity 30 -dname "CN=CI ephemeral test only"
+          mkdir -p "$RUNNER_TEMP/ocr-lab"
+          for flavor in offline benchmark; do
+            unsigned="app/build/outputs/apk/$flavor/release/app-$flavor-release-unsigned.apk"
+            aligned="$RUNNER_TEMP/$flavor-aligned.apk"
+            signed="$RUNNER_TEMP/ocr-lab/$flavor.apk"
+            "$tools/zipalign" -P 16 -f 4 "$unsigned" "$aligned"
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/lab.jks" --ks-key-alias lab --ks-pass pass:changeit --key-pass pass:changeit --out "$signed" "$aligned"
+            "$tools/apksigner" verify --verbose --print-certs "$signed"
+            python3 scripts/check_apk.py "$APK_ANALYZER" "$tools/aapt2" "$signed" "$flavor" > "app/build/reports/manifest-$flavor.txt"
+            python3 scripts/check_native.py "$signed" "$ABI"
+          done
+          (cd "$RUNNER_TEMP/ocr-lab" && sha256sum ./*.apk > SHA256SUMS)
+      - name: Emulator installation and native execution smoke test
+        if: matrix.abi == 'x86_64'
+        working-directory: experiments/android-ocr
+        run: |
+          set -euo pipefail
+          # QEMU links against PulseAudio even with -no-audio; host-only dependency.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0
+          sdkmanager 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64'
+          test -e /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          emulator="$ANDROID_HOME/emulator/emulator"
+          reports="$PWD/app/build/reports"
+          mkdir -p "$reports"
+          df -h
+          # Retain early loader diagnostics even if QEMU exits before boot.
+          "$emulator" -version 2>&1 | tee "$reports/emulator-version.txt"
+          "$emulator" -accel-check 2>&1 | tee "$reports/emulator-accel.txt"
+          # Ensure the SDK tools and emulator resolve the same AVD directory.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/ocr-android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' > "$RUNNER_TEMP/avd-answer.txt"
+          echo "Creating AVD in $ANDROID_AVD_HOME"
+          if ! avdmanager create avd -n ocrlab -k 'system-images;android-35;google_apis;x86_64' -p "$ANDROID_AVD_HOME/ocrlab.avd" --force < "$RUNNER_TEMP/avd-answer.txt" 2>&1 | tee "$reports/avd-create.txt"; then
+            echo "::error::avdmanager failed to create the virtual device"
+            exit 1
+          fi
+          avdmanager list avd 2>&1 | tee "$reports/avd-manager-list.txt"
+          "$emulator" -list-avds 2>&1 | tee "$reports/emulator-avd-list.txt"
+          if ! grep -Fxq ocrlab "$reports/emulator-avd-list.txt"; then
+            echo "::error::Emulator could not locate the created AVD"
+            ls -la "$ANDROID_AVD_HOME"
+            exit 1
+          fi
+          export ANDROID_SERIAL=emulator-5554
+          adb start-server
+          "$emulator" -avd ocrlab -port 5554 -accel on -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim -camera-back none -camera-front none -memory 2048 -cores 2 -verbose > "$reports/emulator.log" 2>&1 &
+          emulator_pid=$!
+          cleanup() {
+            local rc=$?
+            trap - EXIT
+            if (( rc != 0 )); then
+              echo "::error::Emulator or smoke test failed (exit $rc)"
+              tail -n 150 "$reports/emulator.log" || true
+              timeout 10 adb devices -l || true
+              timeout 15 adb logcat -d -t 2000 > "$reports/emulator-logcat.txt" 2>&1 || true
+            fi
+            timeout 10 adb emu kill || true
+            kill "$emulator_pid" 2>/dev/null || true
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          deadline=$((SECONDS + 480))
+          while :; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "::error::Emulator process exited before boot"
+              exit 1
+            fi
+            if [[ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r" || true)" == 1 ]] &&
+               timeout 10 adb shell pm path android >/dev/null 2>&1; then
+              break
+            fi
+            if (( SECONDS >= deadline )); then
+              echo "::error::Emulator boot deadline exceeded"
+              exit 1
+            fi
+            sleep 3
+          done
+          bash scripts/emulator_offline.sh
+          adb shell input keyevent 82
+          for flavor in offline benchmark; do
+            adb install "$RUNNER_TEMP/ocr-lab/$flavor.apk"
+            package=lt.adrianmoroz.ocrbench
+            if [[ "$flavor" == benchmark ]]; then package="$package.benchmark"; fi
+            adb shell am start -W -n "$package/lt.adrianmoroz.ocrbench.MainActivity"
+            adb shell pidof "$package"
+            adb shell am force-stop "$package"
+            adb uninstall "$package"
+          done
+          adb install app/build/outputs/apk/offline/debug/app-offline-debug.apk
+          adb install app/build/outputs/apk/androidTest/offline/debug/app-offline-debug-androidTest.apk
+          adb shell am instrument -w lt.adrianmoroz.ocrbench.test/lt.adrianmoroz.ocrbench.LabInstrumentation | tee "$reports/instrumentation.txt"
+          grep -q LAB_SMOKE_PASS "$reports/instrumentation.txt"
+          adb uninstall lt.adrianmoroz.ocrbench.test
+          adb uninstall lt.adrianmoroz.ocrbench
+      - name: Stage unsigned ARM64 release candidates
+        if: matrix.abi == 'arm64-v8a'
+        working-directory: experiments/android-ocr
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          out="$RUNNER_TEMP/unsigned-ocr-candidate"
+          mkdir -p "$out"
+          # The exact aligned inputs were already signed with a disposable key and inspected above.
+          # Never package the disposable signatures or keys.
+          for flavor in offline benchmark; do
+            aligned="$RUNNER_TEMP/$flavor-aligned.apk"
+            candidate="$out/ingredient-ocr-lab-$flavor-arm64-unsigned.apk"
+            cp "$aligned" "$candidate"
+            "$tools/zipalign" -c -P 16 4 "$candidate"
+            if "$tools/apksigner" verify "$candidate"; then
+              echo "::error::Unexpected signature in unsigned candidate"
+              exit 1
+            fi
+            python3 scripts/check_apk.py "$APK_ANALYZER" "$tools/aapt2" "$candidate" "$flavor" > "$out/manifest-$flavor.txt"
+            python3 scripts/check_native.py "$candidate" arm64-v8a
+          done
+          printf 'Source commit: %s\nUpstream llama.cpp: %s\nWorkflow run: %s\n' "$GITHUB_SHA" '3c13a6e30951f860e91391cc898ed1407daa3c73' "$GITHUB_RUN_ID" > "$out/BUILD-INFO.txt"
+          cp app/build/reports/runtime-inventory.json app/build/reports/osv-runtime.json "$out/"
+          (cd "$out" && sha256sum ./*.apk > SHA256SUMS)
+      - name: Upload unsigned candidate for local signing
+        if: github.event_name == 'workflow_dispatch' && inputs.prepare_unsigned_candidate && github.ref == 'refs/heads/main' && matrix.abi == 'arm64-v8a'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-ocr-arm64-unsigned-candidate
+          path: ${{ runner.temp }}/unsigned-ocr-candidate/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save review evidence (no APKs)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-ocr-review-${{ matrix.abi }}
+          path: |
+            experiments/android-ocr/app/build/reports/
+            experiments/android-ocr/app/gradle.lockfile
+            experiments/android-ocr/gradle/verification-metadata.xml
+          if-no-files-found: warn
+          retention-days: 7
