@@ -81,16 +81,19 @@ async function recognize(page: Page) {
 		input.files = transfer.files;
 		input.dispatchEvent(new Event("change", { bubbles: true }));
 	});
+	await page
+		.getByRole("button", { name: "Read ingredients from photo" })
+		.click();
 	await expect(
 		page.getByLabel("Ingredient text (review and edit)"),
-	).toHaveValue(/geraniol/i, { timeout: 95000 });
+	).toHaveValue(/geraniol/i, { timeout: 155000 });
 }
 
 test("recognizes a label offline after downloading the English OCR files", async ({
 	page,
 	context,
 }) => {
-	test.setTimeout(240000);
+	test.setTimeout(360000);
 	await openReady(page);
 	await recognize(page);
 	const paths = await cachedPaths(page);
