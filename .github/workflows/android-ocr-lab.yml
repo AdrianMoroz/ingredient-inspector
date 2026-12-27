@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       prepare_unsigned_candidate:
-        description: 'Prepare ARM64 APKs for local signing (public-repo artifact, research only)'
+        description: "Prepare ARM64 APKs for local signing (public-repo artifact, research only)"
         type: boolean
         default: false
 

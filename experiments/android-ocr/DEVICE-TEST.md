@@ -58,6 +58,7 @@ keystore and password separately. Never paste passwords or upload the keystore
 to chat, GitHub, CI, or a release. Reuse this key when updating the lab.
 
 From the extracted artifact directory, verify both files:
+
 - Bash: `sha256sum -c SHA256SUMS`
 - Windows PowerShell: run `Get-FileHash -Algorithm SHA256 *.apk` and compare
   each full hash with the corresponding line in SHA256SUMS.
