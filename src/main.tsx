@@ -140,7 +140,9 @@ function App() {
 						/>
 						<button type="submit">Validate barcode</button>
 					</form>
-					<p role="status">{result}</p>
+					<p role="status" aria-label="Barcode result">
+						{result}
+					</p>
 					<ProductLookupPanel
 						key={`${barcode.trim()}-${provider}`}
 						barcode={barcode.trim()}

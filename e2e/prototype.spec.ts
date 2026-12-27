@@ -9,12 +9,12 @@ test("validates barcodes without a product lookup", async ({ page }) => {
 	await page.goto("/");
 	await page.getByLabel("Retail barcode (GTIN)").fill("4006381333931");
 	await page.getByRole("button", { name: "Validate barcode" }).click();
-	await expect(page.getByRole("status")).toHaveText(
+	await expect(page.getByRole("status", { name: "Barcode result" })).toHaveText(
 		"Valid GTIN check digit. No product lookup performed.",
 	);
 	await page.getByLabel("Retail barcode (GTIN)").fill("4006381333932");
 	await page.getByRole("button", { name: "Validate barcode" }).click();
-	await expect(page.getByRole("status")).toHaveText(
+	await expect(page.getByRole("status", { name: "Barcode result" })).toHaveText(
 		"Invalid GTIN format or check digit.",
 	);
 	expect(externalRequests).toEqual([]);

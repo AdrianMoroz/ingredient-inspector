@@ -50,7 +50,9 @@ test("missing camera API leaves manual barcode entry and OCR enabled", async ({
 	).toBeVisible();
 	await page.getByLabel("Retail barcode (GTIN)").fill("4006381333931");
 	await page.getByRole("button", { name: "Validate barcode" }).click();
-	await expect(page.getByRole("status")).toContainText("Valid GTIN");
+	await expect(
+		page.getByRole("status", { name: "Barcode result" }),
+	).toContainText("Valid GTIN");
 	await page.getByRole("button", { name: "Label OCR" }).click();
 	await expect(page.getByLabel("Choose a label image")).toBeEnabled();
 });
