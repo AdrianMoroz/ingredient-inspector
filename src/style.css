@@ -134,3 +134,32 @@ mark {
 .pwa-controls summary {
 	cursor: pointer;
 }
+
+.label-crop {
+	margin-block: 1rem;
+}
+.crop-preview {
+	position: relative;
+	width: fit-content;
+	max-width: 100%;
+	margin-inline: auto;
+	touch-action: none;
+	overflow: hidden;
+	cursor: crosshair;
+}
+.crop-preview img {
+	display: block;
+	max-width: 100%;
+	max-height: 65vh;
+	width: auto;
+	height: auto;
+	user-select: none;
+	pointer-events: none;
+}
+.crop-outline {
+	position: absolute;
+	box-sizing: border-box;
+	border: 3px solid #ffd84d;
+	box-shadow: 0 0 0 9999px rgb(0 0 0 / 45%);
+	pointer-events: none;
+}
