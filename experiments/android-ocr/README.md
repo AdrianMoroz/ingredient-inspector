@@ -65,10 +65,22 @@ complete dependency review (including build tools and native code), successful
 checks, and a separate release decision are required before distribution.
 OSV checks cover Maven runtime coordinates and are not an exhaustive audit.
 
-The emulator does not run the multi-GB model, and does not establish real
-ARM64 performance, memory or thermal behavior on a phone. Physical-device
-testing is deferred until the previous checks pass. No private photographs
-or model weights are committed or uploaded to CI.
+The normal emulator smoke test does not run the multi-GB model. The separate
+`Android OCR Full Benchmark` workflow runs on PRs touching its harness or
+workflow (and can be manually dispatched once available on the default branch).
+It downloads the two public model files on the runner, verifies the pinned
+SHA-256 hashes, installs the benchmark debug flavor in an 8 GiB x86_64 emulator,
+disables guest Wi-Fi and mobile data, and streams the weights into the app's
+private directory. The app still re-verifies the files before every GLM job.
+No production permissions, memory guards, timeout, or model output limits
+are changed. The harness injects two synthetic bitmaps, then uses the actual
+activity's ML Kit and GLM buttons, checks expected and absent terms, observes
+native cancellation and output cleanup, and confirms a post-cancel run.
+It records wall time, sampled available system memory, app PSS and native
+process RSS when observable. Fixture injection bypasses the photo picker and
+model import UI; their coverage is separate. This does not establish real
+ARM64 performance, thermal behavior, or allergy safety. No private photographs,
+APK files, or model weights are committed or included in review artifacts.
 
 ## Upstream attribution
 

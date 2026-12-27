@@ -7,9 +7,25 @@ import java.io.File;
 import java.util.concurrent.TimeUnit;
 
 public class LabInstrumentation extends Instrumentation {
-    @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
+    private boolean full;
+    @Override public void onCreate(Bundle args) {
+        super.onCreate(args);
+        full = args != null && "full".equals(args.getString("mode"));
+        start();
+    }
     @Override public void onStart() {
         Bundle result = new Bundle();
+        if (full) {
+            try {
+                boolean ok = new FullBenchmark(this).run();
+                result.putString("stream", ok ? "\nLAB_FULL_PASS\n" : "\nLAB_FULL_FAIL: one or more benchmark checks failed\n");
+                finish(ok ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
+            } catch (Throwable e) {
+                result.putString("stream", "\nLAB_FULL_FAIL: " + e + "\n");
+                finish(Activity.RESULT_CANCELED, result);
+            }
+            return;
+        }
         Activity activity = null;
         Process child = null;
         try {
