@@ -32,7 +32,8 @@ test("prepares a small app shell and preserves the local watchlist offline", asy
 				path.includes("/ocr/") ||
 				path.includes(".wasm") ||
 				path.includes("decoder.worker") ||
-				path.includes("ocr.worker"),
+				path.includes("ocr.worker") ||
+				path.includes("paddle.worker"),
 		),
 	).toBe(false);
 	await page.getByRole("button", { name: "Watchlist (0)" }).click();
@@ -54,8 +55,12 @@ test("prepares a small app shell and preserves the local watchlist offline", asy
 	await expect(page.getByText("Matches found: Geraniol")).toBeVisible();
 });
 
-async function recognize(page: Page) {
+async function recognize(
+	page: Page,
+	engine: "tesseract" | "paddle" = "tesseract",
+) {
 	await page.getByRole("button", { name: "Label OCR" }).click();
+	await page.getByLabel("OCR engine").selectOption(engine);
 	await page.evaluate(async () => {
 		const canvas = document.createElement("canvas");
 		canvas.width = 1200;
@@ -116,6 +121,36 @@ test("recognizes a label offline after downloading the English OCR files", async
 	await context.setOffline(true);
 	await page.reload();
 	await recognize(page);
+});
+
+test("runs experimental Paddle OCR offline after a same-origin first use", async ({
+	page,
+	context,
+}) => {
+	test.setTimeout(360000);
+	const requests: string[] = [];
+	context.on("request", (request) => requests.push(request.url()));
+	await openReady(page);
+	await recognize(page, "paddle");
+	const paths = await cachedPaths(page);
+	expect(paths).toContain("/ocr/paddle/det.onnx");
+	expect(paths).toContain("/ocr/paddle/rec.onnx");
+	expect(paths).toContain("/ocr/paddle/dictionary.json");
+	expect(paths.some((path) => path.includes("paddle.worker"))).toBe(true);
+	expect(
+		paths.some((path) => path.endsWith(".wasm") && path.includes("ort-wasm")),
+	).toBe(true);
+	expect(paths.some((path) => path.includes("/ocr/lang/"))).toBe(false);
+	const origin = new URL(page.url()).origin;
+	expect(
+		requests.filter(
+			(url) =>
+				!url.startsWith(`${origin}/`) && !url.startsWith(`blob:${origin}/`),
+		),
+	).toEqual([]);
+	await context.setOffline(true);
+	await page.reload();
+	await recognize(page, "paddle");
 });
 
 const bits =

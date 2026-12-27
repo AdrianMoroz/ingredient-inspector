@@ -29,7 +29,7 @@ export function runServiceWorker(scope, config) {
 			.trim()
 			.toLowerCase();
 		if (url === shell || url.endsWith(".html")) return mime === "text/html";
-		if (url.endsWith(".js"))
+		if (url.endsWith(".js") || url.endsWith(".mjs"))
 			return mime === "text/javascript" || mime === "application/javascript";
 		if (url.endsWith(".css")) return mime === "text/css";
 		if (url.endsWith(".wasm")) return mime === "application/wasm";
@@ -38,6 +38,9 @@ export function runServiceWorker(scope, config) {
 			return (
 				mime === "application/manifest+json" || mime === "application/json"
 			);
+		if (url.endsWith(".onnx")) return mime === "application/octet-stream";
+		if (url.endsWith("/ocr/paddle/dictionary.json"))
+			return mime === "application/json";
 		if (url.endsWith(".traineddata"))
 			return [
 				"", // Some static servers omit the type for opaque model data.
