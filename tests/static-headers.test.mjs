@@ -22,6 +22,12 @@ describe("Workers Static Assets deployment header policy", () => {
 			);
 			expect(headers["content-security-policy"]).not.toContain("'unsafe-eval'");
 		}
+		expect(previewHeaders(rules, "/version.json")["cache-control"]).toBe(
+			"no-store",
+		);
+		expect(previewHeaders(rules, "/version.json")["content-type"]).toBe(
+			"application/json",
+		);
 		expect(previewHeaders(rules, "/assets/index-xyz.js")["cache-control"]).toBe(
 			"public, max-age=31536000, immutable",
 		);
