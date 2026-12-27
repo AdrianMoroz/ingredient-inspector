@@ -5,6 +5,11 @@ on:
       - "experiments/android-ocr/**"
       - ".github/workflows/android-ocr-lab.yml"
   workflow_dispatch:
+    inputs:
+      prepare_unsigned_candidate:
+        description: 'Prepare ARM64 APKs for local signing (public-repo artifact, research only)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -185,6 +190,39 @@ jobs:
           grep -q LAB_SMOKE_PASS "$reports/instrumentation.txt"
           adb uninstall lt.adrianmoroz.ocrbench.test
           adb uninstall lt.adrianmoroz.ocrbench
+      - name: Stage unsigned ARM64 release candidates
+        if: matrix.abi == 'arm64-v8a'
+        working-directory: experiments/android-ocr
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          out="$RUNNER_TEMP/unsigned-ocr-candidate"
+          mkdir -p "$out"
+          # The exact aligned inputs were already signed with a disposable key and inspected above.
+          # Never package the disposable signatures or keys.
+          for flavor in offline benchmark; do
+            aligned="$RUNNER_TEMP/$flavor-aligned.apk"
+            candidate="$out/ingredient-ocr-lab-$flavor-arm64-unsigned.apk"
+            cp "$aligned" "$candidate"
+            "$tools/zipalign" -c -P 16 4 "$candidate"
+            if "$tools/apksigner" verify "$candidate"; then
+              echo "::error::Unexpected signature in unsigned candidate"
+              exit 1
+            fi
+            python3 scripts/check_apk.py "$APK_ANALYZER" "$tools/aapt2" "$candidate" "$flavor" > "$out/manifest-$flavor.txt"
+            python3 scripts/check_native.py "$candidate" arm64-v8a
+          done
+          printf 'Source commit: %s\nUpstream llama.cpp: %s\nWorkflow run: %s\n' "$GITHUB_SHA" '3c13a6e30951f860e91391cc898ed1407daa3c73' "$GITHUB_RUN_ID" > "$out/BUILD-INFO.txt"
+          cp app/build/reports/runtime-inventory.json app/build/reports/osv-runtime.json "$out/"
+          (cd "$out" && sha256sum ./*.apk > SHA256SUMS)
+      - name: Upload unsigned candidate for local signing
+        if: github.event_name == 'workflow_dispatch' && inputs.prepare_unsigned_candidate && github.ref == 'refs/heads/main' && matrix.abi == 'arm64-v8a'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-ocr-arm64-unsigned-candidate
+          path: ${{ runner.temp }}/unsigned-ocr-candidate/
+          if-no-files-found: error
+          retention-days: 7
       - name: Save review evidence (no APKs)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
