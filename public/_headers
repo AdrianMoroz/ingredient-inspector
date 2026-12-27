@@ -16,3 +16,8 @@
 
 /manifest.webmanifest
   Content-Type: application/manifest+json
+
+/version.json
+  ! Cache-Control
+  Cache-Control: no-store
+  Content-Type: application/json
