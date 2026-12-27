@@ -1,9 +1,11 @@
 """Fail closed on unexpected manifest privileges and non-release packages."""
+import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+import zipfile
 
-analyzer, apk, flavor = sys.argv[1:]
+analyzer, aapt2, apk, flavor = sys.argv[1:]
 xml = subprocess.check_output([analyzer, "manifest", "print", apk], text=True)
 root = ET.fromstring(xml)
 ns = "{http://schemas.android.com/apk/res/android}"
@@ -12,9 +14,25 @@ assert app is not None
 assert app.get(ns + "debuggable", "false") == "false", "Debuggable release"
 assert app.get(ns + "allowBackup") == "false", "Backup enabled"
 assert app.get(ns + "fullBackupContent") == "false", "Legacy backup enabled"
-assert app.get(ns + "dataExtractionRules"), "Missing Android 12+ backup rules"
+# AAPT2 can shorten resource paths in release APKs. Resolve the actual
+# manifest reference, not the source filename or an arbitrary XML in the ZIP.
+ref = re.fullmatch(r"@(?:ref/)?(0x[0-9a-fA-F]+)", app.get(ns + "dataExtractionRules", ""))
+assert ref, "Missing or invalid Android 12+ backup rules reference"
+resource_id = int(ref.group(1), 16)
+table = subprocess.check_output([aapt2, "dump", "resources", apk], text=True)
+blocks = re.split(r"(?m)^\s*resource\s+(0x[0-9a-fA-F]+)\s+", table)
+matches = [blocks[i + 1] for i in range(1, len(blocks), 2) if int(blocks[i], 16) == resource_id]
+assert len(matches) == 1, f"Could not uniquely resolve backup resource {resource_id:#x}"
+entry = matches[0]
+files = re.findall(r"(?m)^\s*\(([^)]*)\)\s+\(file\)\s+(\S+)\s+type=XML\s*$", entry)
+assert len(files) == 1 and files[0][0] == "", f"Unexpected backup resource configurations: {entry}"
+assert len(re.findall(r"(?m)^\s*\([^)]*\)\s+", entry)) == 1, f"Unexpected alternate backup value: {entry}"
+path = files[0][1]
+with zipfile.ZipFile(apk) as archive:
+    assert archive.namelist().count(path) == 1, f"Backup resource missing or duplicated: {path}"
+print(f"Verified backup resource {resource_id:#x} -> {path}")
 rules_xml = subprocess.check_output(
-    [analyzer, "resources", "xml", "--file", "/res/xml/no_backup.xml", apk], text=True
+    [analyzer, "resources", "xml", "--file", "/" + path, apk], text=True
 )
 rules = ET.fromstring(rules_xml)
 domains = ["root","file","database","sharedpref","external","device_root","device_file","device_database","device_sharedpref"]

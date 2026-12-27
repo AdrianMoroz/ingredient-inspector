@@ -61,6 +61,7 @@ jobs:
           tmp="$(mktemp -d)"
           javac -d "$tmp" app/src/main/java/lt/adrianmoroz/ocrbench/ModelFiles.java tests/ModelFilesTest.java
           java -cp "$tmp" lt.adrianmoroz.ocrbench.ModelFilesTest
+          python3 tests/test_apk_inspection.py
       - name: Compile the native OCR worker
         run: |
           set -euo pipefail
@@ -91,7 +92,7 @@ jobs:
             "$tools/zipalign" -P 16 -f 4 "$unsigned" "$aligned"
             "$tools/apksigner" sign --ks "$RUNNER_TEMP/lab.jks" --ks-key-alias lab --ks-pass pass:changeit --key-pass pass:changeit --out "$signed" "$aligned"
             "$tools/apksigner" verify --verbose --print-certs "$signed"
-            python3 scripts/check_apk.py "$APK_ANALYZER" "$signed" "$flavor" > "app/build/reports/manifest-$flavor.txt"
+            python3 scripts/check_apk.py "$APK_ANALYZER" "$tools/aapt2" "$signed" "$flavor" > "app/build/reports/manifest-$flavor.txt"
             python3 scripts/check_native.py "$signed" "$ABI"
           done
           (cd "$RUNNER_TEMP/ocr-lab" && sha256sum ./*.apk > SHA256SUMS)
