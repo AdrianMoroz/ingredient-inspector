@@ -66,7 +66,7 @@ test("decodes a synthetic camera barcode, releases its track and stays same-orig
 		),
 	).toBe(false);
 	await page.getByRole("button", { name: "Start camera" }).click();
-	await expect(page.getByRole("status")).toHaveText(
+	await expect(page.getByRole("status", { name: "Barcode result" })).toHaveText(
 		"Scanned EAN13: 4006381333931. No product lookup performed.",
 		{ timeout: 35000 },
 	);
@@ -172,7 +172,7 @@ test("decodes a rotated, low-contrast barcode photo without camera access or ext
 		return canvas.toDataURL("image/png").split(",")[1];
 	}, bits);
 	await uploadBarcodePhoto(page, png, "rotated-barcode.png");
-	await expect(page.getByRole("status")).toHaveText(
+	await expect(page.getByRole("status", { name: "Barcode result" })).toHaveText(
 		"Scanned EAN13: 4006381333931. No product lookup performed.",
 		{ timeout: 35000 },
 	);
