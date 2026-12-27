@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { startReleaseFixture } from "./release-fixture.mjs";
 
 async function openReady(page: Page) {
 	await page.goto("/");
@@ -169,4 +170,65 @@ test("scans locally offline after downloading the barcode engine", async ({
 	await context.setOffline(true);
 	await page.reload();
 	await scan();
+});
+
+test("checks live release metadata, protects other tabs and activates a prepared update", async ({
+	page,
+	context,
+}, testInfo) => {
+	test.setTimeout(60000);
+	const { url, original, next, deploy, close } = await startReleaseFixture(
+		testInfo.project.name === "production" ? "dist" : "dist-e2e",
+	);
+	try {
+		await page.goto(url);
+		await expect(page.getByText("Basic offline access ready.")).toBeVisible({
+			timeout: 20000,
+		});
+		await expect(page.getByText("Up to date at last check.")).toBeVisible();
+		await page.getByRole("button", { name: "Watchlist (0)" }).click();
+		await page.getByLabel("Ingredient name").fill("Geraniol");
+		await page.getByRole("button", { name: "Add ingredient" }).click();
+		const second = await context.newPage();
+		await second.goto(url);
+		await expect(second.getByText("Basic offline access ready.")).toBeVisible();
+		deploy();
+		await page.getByRole("button", { name: "Check for updates" }).click();
+		await expect(
+			page.getByText(`New build available: ${next.version.slice(0, 12)}.`),
+		).toBeVisible();
+		const update = page.getByRole("button", { name: "Update now" });
+		await expect(update).toBeVisible({ timeout: 20000 });
+		expect(
+			await page.locator('meta[name="app-build"]').getAttribute("content"),
+		).toBe(original.version);
+		await update.click();
+		await expect(
+			page.getByText(
+				"Close other Ingredient Inspector tabs or windows, then try again.",
+			),
+		).toBeVisible();
+		await second.close();
+		await update.click();
+		await expect(page.locator('meta[name="app-build"]')).toHaveAttribute(
+			"content",
+			next.version,
+			{ timeout: 20000 },
+		);
+		await expect(page.getByText("Up to date at last check.")).toBeVisible();
+		await page.getByRole("button", { name: "Watchlist (1)" }).click();
+		await expect(
+			page.getByRole("button", { name: "Remove Geraniol" }),
+		).toBeVisible();
+		await context.setOffline(true);
+		await expect(
+			page.getByText("Latest version could not be verified."),
+		).toBeVisible();
+		await context.setOffline(false);
+		await expect(page.getByText("Up to date at last check.")).toBeVisible();
+		expect(await cachedPaths(page)).not.toContain("/version.json");
+	} finally {
+		await context.setOffline(false);
+		await close();
+	}
 });
