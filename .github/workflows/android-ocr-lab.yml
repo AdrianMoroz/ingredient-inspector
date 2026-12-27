@@ -168,9 +168,8 @@ jobs:
             fi
             sleep 3
           done
+          bash scripts/emulator_offline.sh
           adb shell input keyevent 82
-          adb shell svc wifi disable
-          adb shell svc data disable
           for flavor in offline benchmark; do
             adb install "$RUNNER_TEMP/ocr-lab/$flavor.apk"
             package=lt.adrianmoroz.ocrbench
