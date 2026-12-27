@@ -9,7 +9,8 @@ let started = false;
 self.onmessage = async (event: MessageEvent<OcrRequest>) => {
 	if (started) return;
 	started = true;
-	const { image, language, assetBase } = event.data;
+	const { original, enhanced, cropped, language, assetBase } = event.data;
+	let pass = 1;
 	try {
 		const base = new URL(assetBase);
 		if (base.origin !== self.location.origin)
@@ -26,13 +27,31 @@ self.onmessage = async (event: MessageEvent<OcrRequest>) => {
 			// The service worker caches static model files; avoid an additional IndexedDB copy.
 			cacheMethod: "none",
 			logger: ({ status, progress }) =>
-				reply({ type: "progress", stage: status, progress }),
-			errorHandler: () => reply({ type: "error" }),
+				reply({ type: "progress", stage: status, progress, pass }),
+			errorHandler: () => {
+				if (pass === 1) reply({ type: "error" });
+			},
 		});
 		try {
-			await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
-			const { data } = await worker.recognize(image);
-			reply({ type: "result", text: data.text });
+			await worker.setParameters({
+				tessedit_pageseg_mode: cropped ? PSM.SINGLE_BLOCK : PSM.AUTO,
+			});
+			const { data } = await worker.recognize(enhanced);
+			pass = 2;
+			let alternate = "";
+			try {
+				// Complementary unenhanced reading, without merging or rewriting
+				// conflicting evidence. Both use the same local language model.
+				const result = await worker.recognize(original);
+				alternate = result.data.text;
+			} catch {
+				// The enhanced reading is still useful if the second pass fails.
+			}
+			reply({
+				type: "result",
+				text: data.text.trim() ? data.text : alternate,
+				alternate,
+			});
 		} finally {
 			await worker.terminate();
 		}
