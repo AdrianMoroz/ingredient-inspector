@@ -26,7 +26,7 @@ Phase 1: technical feasibility prototype. Live camera barcode, on-device OCR and
 - [Watchlist and matching](docs/watchlist.md)
 - [In-app browser compatibility and device test plan](docs/browser-compatibility.md)
 - [Installation, offline operation and update policy](docs/pwa.md)
-- [Cloudflare Pages deployment and setup](docs/deployment.md)
+- [Cloudflare Workers Static Assets deployment and setup](docs/deployment.md)
 - [Product lookup feasibility, API compliance and activation checklist](docs/product-lookup.md)
 
 ## Local development
@@ -50,4 +50,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The browser tests check local manual validation, synthetic camera decoding, permission denial, cancellation, synthetic label recognition, same-origin requests, mocked online lookup and offline operation after warming the local engines. Playwright builds a separate test-only output directory with otherwise-disabled lookup enabled; no CI test contacts live product databases. Real phone camera reliability and latency still require manual testing. The production build is static. Cloudflare Pages deployment is opt-in after CI verification; see the setup guide. No provider lookup is enabled in the production artifact.
+The browser tests check local manual validation, synthetic camera decoding, permission denial, cancellation, synthetic label recognition, same-origin requests, mocked online lookup and offline operation after warming the local engines. Playwright builds a separate test-only output directory with otherwise-disabled lookup enabled; no CI test contacts live product databases. Real phone camera reliability and latency still require manual testing. The production build is static. Cloudflare Workers Static Assets deployment is opt-in after CI verification; see the setup guide. No provider lookup is enabled in the production artifact.

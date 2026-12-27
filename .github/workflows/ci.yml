@@ -43,7 +43,9 @@ jobs:
       - run: ./deployment/node_modules/.bin/wrangler --version
       - run: npx --no-install playwright install --with-deps chromium
       - run: npm run test:e2e
-      - name: Test release artifact under production headers
+      - name: Validate static deployment configuration without uploading
+        run: ./deployment/node_modules/.bin/wrangler deploy --dry-run --autoconfig=false --config wrangler.json --outdir "$RUNNER_TEMP/workers-dry-run"
+      - name: Test release artifact with Cloudflare local runtime
         run: npx --no-install playwright test --config playwright.prod.config.ts
       - name: Save tested release artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -73,21 +75,25 @@ jobs:
         with:
           name: ingredient-inspector-dist
           path: dist/
-      - name: Deploy static assets to Cloudflare Pages
+      - name: Deploy Cloudflare Workers Static Assets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+          CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
         run: |
           set -euo pipefail
-          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" || -z "$CLOUDFLARE_PAGES_PROJECT" ]]; then
-            echo "::error::Configure Cloudflare credentials and project name in the production environment."
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" || -z "$CLOUDFLARE_WORKER_NAME" ]]; then
+            echo "::error::Configure Cloudflare credentials and dedicated Worker name in the production environment."
             exit 1
           fi
           test -f dist/index.html
           test -f dist/sw.js
           test -f dist/_headers
-          ./deployment/node_modules/.bin/wrangler pages deploy dist \
-            --project-name "$CLOUDFLARE_PAGES_PROJECT" \
-            --branch main \
-            --commit-hash "$GITHUB_SHA"
+          if [[ ! "$CLOUDFLARE_WORKER_NAME" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]]; then
+            echo "::error::Invalid dedicated Worker name."
+            exit 1
+          fi
+          ./deployment/node_modules/.bin/wrangler deploy --autoconfig=false \
+            --config wrangler.json \
+            --name "$CLOUDFLARE_WORKER_NAME" \
+            --message "GitHub commit $GITHUB_SHA"
