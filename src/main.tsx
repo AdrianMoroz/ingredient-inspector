@@ -107,6 +107,7 @@ function App() {
 				<>
 					<CameraScanner
 						available={support.camera}
+						photoAvailable={support.ocr}
 						onBrowserIssue={() => setBrowserIssue(true)}
 						onMatch={({ code, format }) => {
 							setBarcode(code);

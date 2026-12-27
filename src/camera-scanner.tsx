@@ -1,24 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { isSupportedImage, prepareImage } from "./ocr-image";
 import type { DecoderReply, ScanMatch } from "./scanner-protocol";
 
-type Phase = "idle" | "starting" | "scanning";
+type Phase = "idle" | "starting" | "scanning" | "photo";
+type CameraCapabilities = MediaTrackCapabilities & {
+	focusMode?: string[];
+	torch?: boolean;
+};
+type CameraControls = MediaTrackConstraintSet & {
+	focusMode?: string;
+	torch?: boolean;
+};
 type Session = {
 	stream?: MediaStream;
 	worker?: Worker;
 	timer?: number;
+	imageAbort?: AbortController;
 };
 
 export function CameraScanner({
 	onMatch,
 	available,
+	photoAvailable,
 	onBrowserIssue,
 }: {
 	onMatch: (match: ScanMatch) => void;
 	available: boolean;
+	photoAvailable: boolean;
 	onBrowserIssue: () => void;
 }) {
 	const [phase, setPhase] = useState<Phase>("idle");
 	const [message, setMessage] = useState("");
+	const [torchSupported, setTorchSupported] = useState(false);
+	const [torchOn, setTorchOn] = useState(false);
+	const [torchPending, setTorchPending] = useState(false);
 	const video = useRef<HTMLVideoElement>(null);
 	const current = useRef<Session | null>(null);
 
@@ -27,6 +42,7 @@ export function CameraScanner({
 		current.current = null;
 		if (session?.timer !== undefined) window.clearTimeout(session.timer);
 		session?.worker?.terminate();
+		session?.imageAbort?.abort();
 		session?.stream?.getTracks().forEach((track) => {
 			track.stop();
 		});
@@ -40,6 +56,9 @@ export function CameraScanner({
 		(reason: string) => {
 			release();
 			setPhase("idle");
+			setTorchSupported(false);
+			setTorchOn(false);
+			setTorchPending(false);
 			setMessage(reason);
 		},
 		[release],
@@ -47,7 +66,7 @@ export function CameraScanner({
 
 	useEffect(() => {
 		const hide = () => {
-			if (current.current) stop("Camera stopped. Start again to resume.");
+			if (current.current) stop("Scanning stopped. Start again to resume.");
 		};
 		const visibility = () => {
 			if (document.hidden) hide();
@@ -93,8 +112,8 @@ export function CameraScanner({
 				audio: false,
 				video: {
 					facingMode: { ideal: "environment" },
-					width: { ideal: 1280 },
-					height: { ideal: 720 },
+					width: { ideal: 1920 },
+					height: { ideal: 1080 },
 				},
 			});
 			if (!active()) {
@@ -105,6 +124,23 @@ export function CameraScanner({
 			}
 			window.clearTimeout(session.timer);
 			session.stream = stream;
+			// These controls are optional and browser/device-specific. A failed
+			// autofocus request must not prevent ordinary barcode scanning.
+			const track = stream.getVideoTracks()[0];
+			try {
+				const capabilities = track?.getCapabilities?.() as
+					| CameraCapabilities
+					| undefined;
+				setTorchSupported(capabilities?.torch === true);
+				if (capabilities?.focusMode?.includes("continuous")) {
+					const focus: CameraControls = { focusMode: "continuous" };
+					void track
+						.applyConstraints({ advanced: [focus] })
+						.catch(() => undefined);
+				}
+			} catch {
+				// Continue with the device's default settings.
+			}
 			for (const track of stream.getVideoTracks()) {
 				track.addEventListener(
 					"ended",
@@ -134,7 +170,9 @@ export function CameraScanner({
 			const ctx = canvas.getContext("2d", { willReadFrequently: true });
 			if (!ctx) throw new Error("Canvas unavailable");
 
-			// Only one frame in flight; cap pixel count and pause between attempts.
+			// Only one frame in flight. Alternate the full frame with a native-
+			// resolution centre region after misses to preserve tiny barcode bars.
+			let attempts = 0;
 			function schedule() {
 				if (active()) session.timer = window.setTimeout(capture, 150);
 			}
@@ -149,17 +187,33 @@ export function CameraScanner({
 					return;
 				}
 				try {
-					const scale = Math.min(
-						1,
-						1280 / Math.max(element.videoWidth, element.videoHeight),
-					);
-					const width = Math.max(1, Math.round(element.videoWidth * scale));
-					const height = Math.max(1, Math.round(element.videoHeight * scale));
+					const crop = attempts % 2 === 1;
+					const sourceWidth = crop
+						? Math.round(element.videoWidth * 0.85)
+						: element.videoWidth;
+					const sourceHeight = crop
+						? Math.round(element.videoHeight * 0.6)
+						: element.videoHeight;
+					const x = Math.floor((element.videoWidth - sourceWidth) / 2);
+					const y = Math.floor((element.videoHeight - sourceHeight) / 2);
+					const scale = Math.min(1, 1920 / Math.max(sourceWidth, sourceHeight));
+					const width = Math.max(1, Math.round(sourceWidth * scale));
+					const height = Math.max(1, Math.round(sourceHeight * scale));
 					if (canvas.width !== width || canvas.height !== height) {
 						canvas.width = width;
 						canvas.height = height;
 					}
-					ctx.drawImage(element, 0, 0, width, height);
+					ctx.drawImage(
+						element,
+						x,
+						y,
+						sourceWidth,
+						sourceHeight,
+						0,
+						0,
+						width,
+						height,
+					);
 					const frame = ctx.getImageData(0, 0, width, height);
 					worker.postMessage(frame, [frame.data.buffer]);
 					session.timer = window.setTimeout(
@@ -182,12 +236,28 @@ export function CameraScanner({
 					);
 				} else if (reply.type === "ready") {
 					setPhase("scanning");
-					setMessage("Point the camera at one barcode.");
+					setMessage(
+						"Centre one barcode, including its blank margins. Hold steady until sharp.",
+					);
 					schedule();
 				} else if (reply.match) {
 					stop("Camera stopped after scan.");
 					onMatch(reply.match);
 				} else {
+					// When the full frame contains multiple valid codes, do not
+					// narrow it and silently choose one.
+					if (reply.ambiguous) {
+						attempts = 0;
+						setMessage(
+							"Multiple barcodes in view. Show only the one you want.",
+						);
+					} else {
+						attempts++;
+						if (attempts === 8)
+							setMessage(
+								"No barcode detected yet. Move slightly further away, improve lighting, or try a photo.",
+							);
+					}
 					schedule();
 				}
 			};
@@ -210,28 +280,144 @@ export function CameraScanner({
 		}
 	}
 
+	async function toggleTorch() {
+		const session = current.current;
+		const track = session?.stream?.getVideoTracks()[0];
+		if (!session || !track || !torchSupported || torchPending) return;
+		setTorchPending(true);
+		try {
+			const controls: CameraControls = { torch: !torchOn };
+			await track.applyConstraints({ advanced: [controls] });
+			if (current.current === session) setTorchOn(!torchOn);
+		} catch {
+			if (current.current === session)
+				setMessage("Flashlight unavailable. Try better lighting or a photo.");
+		} finally {
+			if (current.current === session) setTorchPending(false);
+		}
+	}
+
+	async function scanPhoto(file: File) {
+		if (!photoAvailable || current.current) return;
+		if (!isSupportedImage(file)) {
+			setMessage("Choose a JPEG, PNG or WebP image up to 16 MiB.");
+			return;
+		}
+		const session: Session = { imageAbort: new AbortController() };
+		current.current = session;
+		setPhase("photo");
+		setMessage("Preparing barcode photo locally…");
+		const active = () => current.current === session;
+		const fail = () => {
+			if (active())
+				stop(
+					"Could not read the photo. Try a clearer image or enter the barcode manually.",
+				);
+		};
+		session.timer = window.setTimeout(fail, 45000);
+		try {
+			const image = await prepareImage(file, session.imageAbort?.signal);
+			if (!active()) return;
+			setMessage("Reading barcode photo locally…");
+			const worker = new Worker(
+				new URL("./decoder.worker.ts", import.meta.url),
+				{ type: "module" },
+			);
+			session.worker = worker;
+			worker.onmessage = (event: MessageEvent<DecoderReply>) => {
+				if (!active()) return;
+				const reply = event.data;
+				if (reply.type === "ready") {
+					worker.postMessage(image);
+				} else if (reply.type === "error") {
+					fail();
+				} else if (reply.match) {
+					stop("Barcode read from photo.");
+					onMatch(reply.match);
+				} else {
+					stop(
+						reply.ambiguous
+							? "Multiple barcodes found. Photograph only one barcode."
+							: "No barcode detected in the photo. Try a sharper, closer photo or enter it manually.",
+					);
+				}
+			};
+			worker.onerror = fail;
+			worker.onmessageerror = fail;
+		} catch {
+			fail();
+		}
+	}
+
+	function onPhoto(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = "";
+		if (file) void scanPhoto(file);
+	}
+
 	return (
 		<section aria-label="Camera barcode scanner">
 			<h2>Scan barcode</h2>
 			<p>
 				Camera frames are processed locally. No photos or video are uploaded.
 			</p>
-			<div hidden={phase === "idle"}>
+			<div hidden={phase !== "starting" && phase !== "scanning"}>
 				<video ref={video} muted playsInline aria-label="Live camera preview" />
 			</div>
 			{phase === "idle" ? (
 				<button type="button" onClick={start} disabled={!available}>
 					Start camera
 				</button>
+			) : phase === "photo" ? (
+				<button type="button" onClick={() => stop("Photo scan cancelled.")}>
+					Cancel photo scan
+				</button>
 			) : (
 				<button type="button" onClick={() => stop("Camera stopped.")}>
 					Stop camera
 				</button>
 			)}
+			{phase === "scanning" && torchSupported && (
+				<button
+					type="button"
+					disabled={torchPending}
+					aria-pressed={torchOn}
+					onClick={toggleTorch}
+				>
+					{torchOn ? "Turn flashlight off" : "Turn flashlight on"}
+				</button>
+			)}
+			{photoAvailable && (
+				<details>
+					<summary>Scan a barcode from a photo</summary>
+					<p>
+						Include the entire barcode with its blank margins. Photos are
+						processed locally.
+					</p>
+					<label htmlFor="barcode-photo-camera">Take a barcode photo</label>
+					<input
+						id="barcode-photo-camera"
+						type="file"
+						accept="image/jpeg,image/png,image/webp"
+						capture="environment"
+						disabled={phase !== "idle"}
+						onChange={onPhoto}
+					/>
+					<label htmlFor="barcode-photo-file">Choose a barcode image</label>
+					<input
+						id="barcode-photo-file"
+						type="file"
+						accept="image/jpeg,image/png,image/webp"
+						disabled={phase !== "idle"}
+						onChange={onPhoto}
+					/>
+				</details>
+			)}
 			{!available && (
 				<p>
 					Live scanning is unavailable in this browser. Enter the barcode
-					manually or use the label text option.
+					manually, scan a photo if available, or use the label text option.
 				</p>
 			)}
 			<p aria-live="polite">{message}</p>
