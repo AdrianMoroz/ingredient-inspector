@@ -34,6 +34,19 @@ jobs:
           set -euo pipefail
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          # Hosted runners expose sdkmanager but not necessarily its sibling utilities.
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          if [[ ! -x "$analyzer" ]]; then
+            analyzer="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/apkanalyzer' -print | sort -V | tail -n 1)"
+          fi
+          if [[ ! -x "$analyzer" ]]; then
+            echo "::error::Android SDK apkanalyzer is missing or not executable"
+            exit 1
+          fi
+          echo "APK_ANALYZER=$analyzer" >> "$GITHUB_ENV"
+          dirname "$analyzer" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
           if [[ ! -d "$ANDROID_HOME/platforms/android-35" || ! -d "$ANDROID_HOME/build-tools/35.0.0" || ! -d "$ANDROID_HOME/ndk/29.0.14206865" ]]; then
             sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;29.0.14206865'
           fi
@@ -83,7 +96,7 @@ jobs:
             "$tools/zipalign" -P 16 -f 4 "$unsigned" "$aligned"
             "$tools/apksigner" sign --ks "$RUNNER_TEMP/lab.jks" --ks-key-alias lab --ks-pass pass:changeit --key-pass pass:changeit --out "$signed" "$aligned"
             "$tools/apksigner" verify --verbose --print-certs "$signed"
-            python3 scripts/check_apk.py "$(command -v apkanalyzer)" "$signed" "$flavor" > "app/build/reports/manifest-$flavor.txt"
+            python3 scripts/check_apk.py "$APK_ANALYZER" "$signed" "$flavor" > "app/build/reports/manifest-$flavor.txt"
             python3 scripts/check_native.py "$signed" "$ABI"
           done
           (cd "$RUNNER_TEMP/ocr-lab" && sha256sum ./*.apk > SHA256SUMS)
