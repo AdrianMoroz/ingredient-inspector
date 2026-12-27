@@ -6,10 +6,12 @@ type Phase = "idle" | "starting" | "scanning" | "photo";
 type CameraCapabilities = MediaTrackCapabilities & {
 	focusMode?: string[];
 	torch?: boolean;
+	zoom?: { min: number; max: number; step: number };
 };
 type CameraControls = MediaTrackConstraintSet & {
 	focusMode?: string;
 	torch?: boolean;
+	zoom?: number;
 };
 type Session = {
 	stream?: MediaStream;
@@ -31,6 +33,19 @@ export function CameraScanner({
 }) {
 	const [phase, setPhase] = useState<Phase>("idle");
 	const [message, setMessage] = useState("");
+	const [candidates, setCandidates] = useState<ScanMatch[]>([]);
+	const [nativeSupported, setNativeSupported] = useState<boolean | null>(null);
+	const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
+	const [selectedCamera, setSelectedCamera] = useState("");
+	const [cameraLabel, setCameraLabel] = useState("");
+	const [zoom, setZoom] = useState<{
+		min: number;
+		max: number;
+		step: number;
+		value: number;
+	} | null>(null);
+	const [cameraControlPending, setCameraControlPending] = useState(false);
+	const [canRefocus, setCanRefocus] = useState(false);
 	const [torchSupported, setTorchSupported] = useState(false);
 	const [torchOn, setTorchOn] = useState(false);
 	const [torchPending, setTorchPending] = useState(false);
@@ -59,6 +74,9 @@ export function CameraScanner({
 			setTorchSupported(false);
 			setTorchOn(false);
 			setTorchPending(false);
+			setZoom(null);
+			setCanRefocus(false);
+			setCameraControlPending(false);
 			setMessage(reason);
 		},
 		[release],
@@ -80,7 +98,7 @@ export function CameraScanner({
 		};
 	}, [release, stop]);
 
-	async function start() {
+	async function start(deviceId = selectedCamera) {
 		if (current.current) return;
 		if (!available || !navigator.mediaDevices?.getUserMedia) {
 			setMessage(
@@ -90,6 +108,9 @@ export function CameraScanner({
 		}
 		const session: Session = {};
 		current.current = session;
+		setCandidates([]);
+		setNativeSupported(null);
+		setCameraLabel("");
 		setPhase("starting");
 		setMessage("Requesting rear camera…");
 		const active = () => current.current === session;
@@ -111,7 +132,9 @@ export function CameraScanner({
 			const stream = await navigator.mediaDevices.getUserMedia({
 				audio: false,
 				video: {
-					facingMode: { ideal: "environment" },
+					...(deviceId
+						? { deviceId: { exact: deviceId } }
+						: { facingMode: { ideal: "environment" } }),
 					width: { ideal: 1920 },
 					height: { ideal: 1080 },
 				},
@@ -127,11 +150,52 @@ export function CameraScanner({
 			// These controls are optional and browser/device-specific. A failed
 			// autofocus request must not prevent ordinary barcode scanning.
 			const track = stream.getVideoTracks()[0];
+			setCameraLabel(track?.label ?? "");
+			try {
+				void navigator.mediaDevices
+					.enumerateDevices?.()
+					.then((devices) => {
+						if (!active()) return;
+						const inputs = devices.filter(
+							(item) => item.kind === "videoinput" && item.deviceId,
+						);
+						setCameras(inputs);
+						const id = track?.getSettings?.().deviceId;
+						setSelectedCamera(
+							inputs.some((item) => item.deviceId === id)
+								? (id ?? "")
+								: deviceId,
+						);
+					})
+					.catch(() => undefined);
+			} catch {
+				// Camera switching is optional.
+			}
 			try {
 				const capabilities = track?.getCapabilities?.() as
 					| CameraCapabilities
 					| undefined;
 				setTorchSupported(capabilities?.torch === true);
+				setCanRefocus(
+					capabilities?.focusMode?.includes("single-shot") === true,
+				);
+				const range = capabilities?.zoom;
+				if (
+					range &&
+					Number.isFinite(range.min) &&
+					Number.isFinite(range.max) &&
+					range.max > range.min
+				) {
+					const currentZoom = (
+						track.getSettings() as MediaTrackSettings & { zoom?: number }
+					).zoom;
+					setZoom({
+						min: range.min,
+						max: range.max,
+						step: range.step > 0 ? range.step : 0.1,
+						value: currentZoom ?? range.min,
+					});
+				}
 				if (capabilities?.focusMode?.includes("continuous")) {
 					const focus: CameraControls = { focusMode: "continuous" };
 					void track
@@ -236,17 +300,18 @@ export function CameraScanner({
 					);
 				} else if (reply.type === "ready") {
 					setPhase("scanning");
+					setNativeSupported(reply.native);
 					setMessage(
 						"Centre one barcode, including its blank margins. Hold steady until sharp.",
 					);
 					schedule();
-				} else if (reply.match) {
+				} else if (reply.matches.length === 1) {
 					stop("Camera stopped after scan.");
-					onMatch(reply.match);
+					onMatch(reply.matches[0]);
 				} else {
 					// When the full frame contains multiple valid codes, do not
 					// narrow it and silently choose one.
-					if (reply.ambiguous) {
+					if (reply.matches.length > 1) {
 						attempts = 0;
 						setMessage(
 							"Multiple barcodes in view. Show only the one you want.",
@@ -297,6 +362,25 @@ export function CameraScanner({
 		}
 	}
 
+	async function updateCameraControl(
+		controls: CameraControls,
+		after: () => void,
+	) {
+		const session = current.current;
+		const track = session?.stream?.getVideoTracks()[0];
+		if (!session || !track || cameraControlPending || torchPending) return;
+		setCameraControlPending(true);
+		try {
+			await track.applyConstraints({ advanced: [controls] });
+			if (current.current === session) after();
+		} catch {
+			if (current.current === session)
+				setMessage("The camera did not accept that control.");
+		} finally {
+			if (current.current === session) setCameraControlPending(false);
+		}
+	}
+
 	async function scanPhoto(file: File) {
 		if (!photoAvailable || current.current) return;
 		if (!isSupportedImage(file)) {
@@ -305,6 +389,8 @@ export function CameraScanner({
 		}
 		const session: Session = { imageAbort: new AbortController() };
 		current.current = session;
+		setCandidates([]);
+		setNativeSupported(null);
 		setPhase("photo");
 		setMessage("Preparing barcode photo locally…");
 		const active = () => current.current === session;
@@ -316,7 +402,7 @@ export function CameraScanner({
 		};
 		session.timer = window.setTimeout(fail, 45000);
 		try {
-			const image = await prepareImage(file, session.imageAbort?.signal);
+			const image = await prepareImage(file, session.imageAbort?.signal, 3600);
 			if (!active()) return;
 			setMessage("Reading barcode photo locally…");
 			const worker = new Worker(
@@ -328,18 +414,20 @@ export function CameraScanner({
 				if (!active()) return;
 				const reply = event.data;
 				if (reply.type === "ready") {
+					setNativeSupported(reply.native);
 					worker.postMessage(image);
 				} else if (reply.type === "error") {
 					fail();
-				} else if (reply.match) {
+				} else if (reply.matches.length === 1) {
 					stop("Barcode read from photo.");
-					onMatch(reply.match);
+					onMatch(reply.matches[0]);
 				} else {
 					stop(
-						reply.ambiguous
-							? "Multiple barcodes found. Photograph only one barcode."
+						reply.matches.length > 1
+							? "Different barcode values found. Compare them with the printed digits before choosing."
 							: "No barcode detected in the photo. Try a sharper, closer photo or enter it manually.",
 					);
+					setCandidates(reply.matches);
 				}
 			};
 			worker.onerror = fail;
@@ -366,7 +454,11 @@ export function CameraScanner({
 				<video ref={video} muted playsInline aria-label="Live camera preview" />
 			</div>
 			{phase === "idle" ? (
-				<button type="button" onClick={start} disabled={!available}>
+				<button
+					type="button"
+					onClick={() => void start()}
+					disabled={!available}
+				>
 					Start camera
 				</button>
 			) : phase === "photo" ? (
@@ -381,12 +473,105 @@ export function CameraScanner({
 			{phase === "scanning" && torchSupported && (
 				<button
 					type="button"
-					disabled={torchPending}
+					disabled={torchPending || cameraControlPending}
 					aria-pressed={torchOn}
 					onClick={toggleTorch}
 				>
 					{torchOn ? "Turn flashlight off" : "Turn flashlight on"}
 				</button>
+			)}
+			{cameras.length > 1 && phase !== "photo" && (
+				<>
+					<label htmlFor="scanner-camera">Camera</label>
+					<select
+						id="scanner-camera"
+						value={selectedCamera}
+						disabled={
+							phase === "starting" || cameraControlPending || torchPending
+						}
+						onChange={(event) => {
+							const id = event.currentTarget.value;
+							setSelectedCamera(id);
+							if (phase === "scanning") {
+								stop("Switching camera…");
+								void start(id);
+							}
+						}}
+					>
+						<option value="">Automatic rear camera</option>
+						{cameras.map((camera, index) => (
+							<option key={camera.deviceId} value={camera.deviceId}>
+								{camera.label || `Camera ${index + 1}`}
+							</option>
+						))}
+					</select>
+				</>
+			)}
+			{phase === "scanning" && canRefocus && (
+				<button
+					type="button"
+					disabled={cameraControlPending || torchPending}
+					onClick={() =>
+						void updateCameraControl({ focusMode: "single-shot" }, () =>
+							setMessage("Refocus requested. Hold the barcode steady."),
+						)
+					}
+				>
+					Refocus camera
+				</button>
+			)}
+			{phase === "scanning" && zoom && (
+				<>
+					<label htmlFor="scanner-zoom">
+						Camera zoom ({zoom.value.toFixed(1)}×)
+					</label>
+					<input
+						id="scanner-zoom"
+						type="range"
+						min={zoom.min}
+						max={zoom.max}
+						step={zoom.step}
+						value={zoom.value}
+						disabled={cameraControlPending || torchPending}
+						onChange={(event) => {
+							const value = Number(event.currentTarget.value);
+							void updateCameraControl({ zoom: value }, () =>
+								setZoom({ ...zoom, value }),
+							);
+						}}
+					/>
+				</>
+			)}
+			{nativeSupported !== null && (
+				<p>
+					Decoder:{" "}
+					{nativeSupported
+						? "ZXing + browser-native when available"
+						: "ZXing (browser-native unavailable)"}
+					{phase === "scanning" && cameraLabel ? ` · ${cameraLabel}` : ""}
+				</p>
+			)}
+			{phase === "idle" && candidates.length > 1 && (
+				<fieldset>
+					<legend>Possible barcode values</legend>
+					<p>
+						Choose only the value that exactly matches the printed digits, or
+						enter the barcode manually.
+					</p>
+					{candidates.map((candidate) => (
+						<button
+							key={candidate.code}
+							type="button"
+							onClick={() => {
+								setCandidates([]);
+								setMessage("Barcode selected from photo.");
+								onMatch(candidate);
+							}}
+						>
+							{candidate.code} ({candidate.format})
+						</button>
+					))}
+				</fieldset>
 			)}
 			{photoAvailable && (
 				<details>

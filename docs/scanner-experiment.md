@@ -5,9 +5,9 @@ The initial experiment uses the reader-only ZXing-C++ WebAssembly build via zxin
 - Supported camera and photo formats: EAN-13, EAN-8, UPC-A. UPC-E expansion is deferred rather than interpreting it as EAN-8.
 - Limit processing to one frame in flight, with at least 150 ms between attempts and a 1920-pixel maximum edge. Prefer a 1920 × 1080 rear camera; use full frames and centre regions after missed detections. ZXing uses its accuracy-oriented search and rotation/inversion support.
 - Request continuous autofocus and expose a flashlight control only when the camera reports support; camera controls remain best-effort.
-- Offer a local JPEG, PNG or WebP photo fallback (16 MiB, 2500-pixel maximum edge), including when live camera access is unavailable.
+- Offer a local JPEG, PNG or WebP photo fallback (16 MiB, 3600-pixel maximum edge), including when live camera access is unavailable.
 - Stop tracks, worker and pending timers on success, explicit stop, navigation/backgrounding and decoder error; discard camera streams that arrive after cancellation.
-- Validate format and check digit; do not select arbitrarily among multiple returned codes.
+- Validate format and check digit; deduplicate equivalent GTINs, compare native browser and ZXing candidates when supported, and require explicit selection of different photo candidates. A native decoder failure never prevents ZXing from running. Offer camera selection, refocus and zoom where exposed by the browser.
 - Manual barcode entry remains available.
 
 ## Initial verification

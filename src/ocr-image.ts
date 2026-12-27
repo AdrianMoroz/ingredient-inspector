@@ -10,7 +10,11 @@ export function isSupportedImage(file: Pick<File, "type" | "size">): boolean {
 }
 
 /** Limit pixels passed to OCR; never upscale text. */
-export function boundedDimensions(width: number, height: number) {
+export function boundedDimensions(
+	width: number,
+	height: number,
+	maxEdge = MAX_IMAGE_EDGE,
+) {
 	if (
 		!Number.isFinite(width) ||
 		!Number.isFinite(height) ||
@@ -19,7 +23,7 @@ export function boundedDimensions(width: number, height: number) {
 	) {
 		throw new Error("Invalid image dimensions");
 	}
-	const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(width, height));
+	const scale = Math.min(1, maxEdge / Math.max(width, height));
 	return {
 		width: Math.max(1, Math.round(width * scale)),
 		height: Math.max(1, Math.round(height * scale)),
@@ -97,11 +101,16 @@ async function decodeLocalImage(
 export async function prepareImage(
 	file: File,
 	signal?: AbortSignal,
+	maxEdge = MAX_IMAGE_EDGE,
 ): Promise<Blob> {
 	if (!isSupportedImage(file)) throw new Error("Unsupported image");
 	const image = await decodeLocalImage(file, signal);
 	try {
-		const { width, height } = boundedDimensions(image.width, image.height);
+		const { width, height } = boundedDimensions(
+			image.width,
+			image.height,
+			maxEdge,
+		);
 		const canvas = document.createElement("canvas");
 		canvas.width = width;
 		canvas.height = height;
