@@ -48,8 +48,28 @@ export async function buildServiceWorker(dir) {
 		integrity[path] = createHash("sha256").update(bytes).digest("hex");
 		digest.update(path).update("\0").update(integrity[path]).update("\0");
 	}
+	// Include the commit in the release identity when available, while retaining
+	// a content-derived ID even for local or repeated builds.
+	const commit = /^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA ?? "")
+		? process.env.GITHUB_SHA
+		: null;
+	digest.update(commit ?? "");
+	const version = digest.digest("hex").slice(0, 24);
+	const html = await readFile(join(dir, "index.html"), "utf8");
+	const stamped = html.replace(
+		"</head>",
+		`<meta name="app-build" content="${version}" /></head>`,
+	);
+	if (stamped === html) throw new Error("Missing HTML head for build identity");
+	await writeFile(join(dir, "index.html"), stamped);
+	integrity["index.html"] = createHash("sha256").update(stamped).digest("hex");
+	// This deliberately stays outside the service worker cache allowlist.
+	await writeFile(
+		join(dir, "version.json"),
+		`${JSON.stringify({ version, commit })}\n`,
+	);
 	const config = {
-		version: digest.digest("hex").slice(0, 24),
+		version,
 		core,
 		lazy,
 		integrity,
