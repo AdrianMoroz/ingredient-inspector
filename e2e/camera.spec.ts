@@ -278,3 +278,127 @@ test("keeps live scanning active and offers a photo fallback after misses", asyn
 	await page.getByText("Scan a barcode from a photo", { exact: true }).click();
 	await expect(page.getByLabel("Take a barcode photo")).toBeEnabled();
 });
+
+for (const different of [false, true]) {
+	test(`photo scanner ${different ? "requires explicit selection for different codes" : "deduplicates the same barcode"}`, async ({
+		page,
+	}) => {
+		test.setTimeout(45000);
+		await page.goto("/");
+		await page
+			.getByText("Scan a barcode from a photo", { exact: true })
+			.click();
+		const second = different
+			? "10100010110100111011001100100110111101001110101010110011011011001000010101110010011101000100101"
+			: bits;
+		const png = await page.evaluate(
+			([first, other]) => {
+				const canvas = document.createElement("canvas");
+				canvas.width = 1200;
+				canvas.height = 500;
+				const ctx = canvas.getContext("2d");
+				if (!ctx) throw new Error("Missing test canvas");
+				ctx.fillStyle = "white";
+				ctx.fillRect(0, 0, canvas.width, canvas.height);
+				ctx.fillStyle = "black";
+				for (const [pattern, x] of [
+					[first, 65],
+					[other, 665],
+				] as const) {
+					for (let i = 0; i < pattern.length; i++) {
+						if (pattern[i] === "1") ctx.fillRect(x + i * 4, 100, 4, 300);
+					}
+				}
+				return canvas.toDataURL("image/png").split(",")[1];
+			},
+			[bits, second],
+		);
+		await uploadBarcodePhoto(page, png, "two-barcodes.png");
+		if (different) {
+			const choices = page.getByRole("group", {
+				name: "Possible barcode values",
+			});
+			await expect(choices).toBeVisible({ timeout: 35000 });
+			await expect(page.getByLabel("Retail barcode (GTIN)")).toHaveValue("");
+			await expect(
+				choices.getByRole("button", { name: "4006381333931 (EAN13)" }),
+			).toBeVisible();
+			await choices
+				.getByRole("button", { name: "5901234123457 (EAN13)" })
+				.click();
+			await expect(page.getByLabel("Retail barcode (GTIN)")).toHaveValue(
+				"5901234123457",
+			);
+		} else {
+			await expect(page.getByLabel("Retail barcode (GTIN)")).toHaveValue(
+				"4006381333931",
+				{ timeout: 35000 },
+			);
+		}
+	});
+}
+
+test("can switch between exposed rear cameras and releases the previous track", async ({
+	page,
+}) => {
+	test.setTimeout(45000);
+	await page.addInitScript(() => {
+		const streams: MediaStreamTrack[] = [];
+		const requests: MediaStreamConstraints[] = [];
+		Reflect.set(window, "testLensTracks", streams);
+		Reflect.set(window, "testLensRequests", requests);
+		Object.defineProperty(navigator.mediaDevices, "enumerateDevices", {
+			value: async () => [
+				{ kind: "videoinput", deviceId: "main", label: "Rear camera" },
+				{ kind: "videoinput", deviceId: "macro", label: "Macro camera" },
+			],
+		});
+		Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+			value: async (constraints: MediaStreamConstraints) => {
+				requests.push(constraints);
+				const canvas = document.createElement("canvas");
+				canvas.width = 640;
+				canvas.height = 360;
+				const ctx = canvas.getContext("2d");
+				if (!ctx) throw new Error("Missing test canvas");
+				const draw = () => ctx.fillRect(0, 0, canvas.width, canvas.height);
+				draw();
+				const stream = canvas.captureStream(10);
+				const track = stream.getVideoTracks()[0];
+				streams.push(track);
+				const id = requests.length === 1 ? "main" : "macro";
+				Object.defineProperty(track, "getSettings", {
+					value: () => ({ deviceId: id }),
+				});
+				const timer = window.setInterval(() => {
+					if (track.readyState === "ended") window.clearInterval(timer);
+					else draw();
+				}, 100);
+				return stream;
+			},
+		});
+	});
+	await page.goto("/");
+	await page.getByRole("button", { name: "Start camera" }).click();
+	const camera = page.getByLabel("Camera", { exact: true });
+	await expect(camera).toHaveValue("main", { timeout: 35000 });
+	await expect(camera).toBeEnabled({ timeout: 35000 });
+	await camera.selectOption("macro");
+	await expect(camera).toHaveValue("macro", { timeout: 35000 });
+	await expect(camera).toBeEnabled({ timeout: 35000 });
+	expect(
+		await page.evaluate(
+			() =>
+				(Reflect.get(window, "testLensTracks") as MediaStreamTrack[])[0]
+					.readyState,
+		),
+	).toBe("ended");
+	expect(
+		await page.evaluate(
+			() =>
+				(Reflect.get(window, "testLensRequests") as MediaStreamConstraints[])[1]
+					.video,
+		),
+	).toMatchObject({ deviceId: { exact: "macro" } });
+	await page.getByRole("button", { name: "Stop camera" }).click();
+});
