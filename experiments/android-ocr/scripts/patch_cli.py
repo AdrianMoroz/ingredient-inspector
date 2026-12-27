@@ -21,4 +21,25 @@ section = section.replace(needle, """    // A truncated reading must not be repo
     }
 """ + needle)
 source = source[:start] + section + source[end:]
-path.write_text("#include <cstdio>\n" + source)
+main = "int main(int argc, char ** argv) {"
+assert source.count(main) == 1, "Upstream main changed"
+source = source.replace(main, main + """
+#ifdef __ANDROID__
+    // Keep an orphaned native worker from continuing if Android kills its parent.
+    const char * expected_parent = std::getenv("OCR_LAB_PARENT_PID");
+    if (!expected_parent || prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 ||
+            std::strtol(expected_parent, nullptr, 10) != getppid()) {
+        return 2;
+    }
+    if (argc == 2 && std::strcmp(argv[1], "--ocr-lab-probe") == 0) return 0;
+#endif
+""")
+path.write_text("""#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#ifdef __ANDROID__
+#include <signal.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+#endif
+""" + source)

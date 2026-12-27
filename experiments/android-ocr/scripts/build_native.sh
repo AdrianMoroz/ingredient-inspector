@@ -4,18 +4,20 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 src="$(cd "$1" && pwd)"
 ndk="$(cd "$2" && pwd)"
-build="$src/build-ocr-lab"
+abi="${3:-arm64-v8a}"
+[[ "$abi" == arm64-v8a || "$abi" == x86_64 ]]
+build="$src/build-ocr-lab-$abi"
 python3 "$root/scripts/patch_cli.py" "$src/tools/mtmd/mtmd-cli.cpp"
 cmake -S "$src" -B "$build" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
+  -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-29 \
   -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
-  -DGGML_LLAMAFILE=OFF -DGGML_BACKEND_DL=OFF -DGGML_CPU_ALL_VARIANTS=OFF \
+  -DGGML_RPC=OFF -DGGML_LLAMAFILE=OFF -DGGML_BACKEND_DL=OFF -DGGML_CPU_ALL_VARIANTS=OFF \
   -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF \
   -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=OFF
 cmake --build "$build" --target llama-mtmd-cli --parallel 2
-out="$root/app/src/main/jniLibs/arm64-v8a"
+out="$root/app/src/main/jniLibs/$abi"
 mkdir -p "$out"
 install -m 755 "$build/bin/llama-mtmd-cli" "$out/libocrcli.so"
 # Android installs .so-named native payloads in the executable native library directory.
