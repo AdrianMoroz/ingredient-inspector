@@ -2,7 +2,7 @@
 
 The initial experiment uses the reader-only ZXing-C++ WebAssembly build via zxing-wasm. The decoder worker and WASM are fetched from the app origin only after the user starts the camera or selects a barcode image. The camera requests video, not audio, with a preference for the rear camera. No images or barcode values are uploaded.
 
-- Supported camera and photo formats: EAN-13, EAN-8, UPC-A. UPC-E expansion is deferred rather than interpreting it as EAN-8.
+- Supported camera and photo formats: EAN-13, EAN-8, UPC-A and UPC-E. UPC-E is expanded to UPC-A before validation; manual eight-digit input is GTIN-8 unless explicitly expanded.
 - Limit processing to one frame in flight, with at least 150 ms between attempts and a 1920-pixel maximum edge. Prefer a 1920 × 1080 rear camera; use full frames and centre regions after missed detections. ZXing uses its accuracy-oriented search and rotation/inversion support.
 - Request continuous autofocus and expose a flashlight control only when the camera reports support; camera controls remain best-effort.
 - Offer a local JPEG, PNG or WebP photo fallback (16 MiB, 3600-pixel maximum edge), including when live camera access is unavailable.
@@ -24,3 +24,5 @@ A synthetic EAN-13 fixture decoded successfully with the local WASM engine. Auto
 4. Verify no off-origin requests occur while scanning, and check the photo and manual entry fallbacks. Try small, curved, glossy and low-contrast labels; include the entire barcode and quiet zones. Record whether torch and autofocus controls are available.
 
 Before distributing the built application, review and include the applicable zxing-wasm (MIT), ZXing-C++ (Apache-2.0) and bundled dependency notices; the project's own license remains undecided. No production deployment is part of this experiment.
+
+The Android lab now has a separate local barcode scanner and explicit website handoff. See [native and browser barcode workflow](native-barcode.md).

@@ -6,6 +6,19 @@ import {
 } from "../src/scan-matches";
 
 describe("retail barcode candidates", () => {
+	it("expands UPC-E before checking and deduplicating the GTIN", () => {
+		expect(retailMatch("04252614", "UPCE")).toEqual({
+			code: "042100005264",
+			format: "UPCA",
+		});
+		expect(nativeRetailMatch("04252615", "upc_e")).toBeNull();
+		expect(
+			distinctMatches([
+				{ code: "042100005264", format: "UPCA" },
+				{ code: "0042100005264", format: "EAN13" },
+			]),
+		).toHaveLength(1);
+	});
 	it("does not mistake repeated readings of one code for multiple products", () => {
 		const match = { code: "4006381333931", format: "EAN13" } as const;
 		expect(distinctMatches([match, match, match])).toEqual([match]);

@@ -10,8 +10,8 @@ android {
         applicationId 'lt.adrianmoroz.ocrbench'
         minSdk 29
         targetSdk 35
-        versionCode 3
-        versionName '0.3-experiment'
+        versionCode 4
+        versionName '0.4-experiment'
         ndk { abiFilters labAbi }
         testInstrumentationRunner 'lt.adrianmoroz.ocrbench.LabInstrumentation'
     }
@@ -41,6 +41,7 @@ dependencyLocking {
     lockAllConfigurations()
 }
 dependencies {
+    implementation 'com.google.zxing:core:3.5.3'
     benchmarkImplementation 'com.google.mlkit:text-recognition:16.0.1'
 }
 
@@ -59,4 +60,3 @@ tasks.register('runtimeInventory') {
         file.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(inventory))
     }
 }
-

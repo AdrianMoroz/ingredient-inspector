@@ -6,7 +6,7 @@ not an allergy safety tool. Install only a reviewed, locally signed test candida
 
 ## Two isolated build flavors
 
-- **offline** (`lt.adrianmoroz.ocrbench`): GLM-OCR and native llama.cpp only;
+- **offline** (`lt.adrianmoroz.ocrbench`): GLM-OCR, native llama.cpp and the local ZXing Core barcode decoder;
   no Google ML Kit dependency.
 - **benchmark** (`lt.adrianmoroz.ocrbench.benchmark`): includes the bundled
   Latin ML Kit model for comparison. Google documents SDK metrics collection;
@@ -15,9 +15,16 @@ not an allergy safety tool. Install only a reviewed, locally signed test candida
 - Both explicitly remove INTERNET and ACCESS_NETWORK_STATE from their manifests;
   the final package gate inspects all requested privileges and exported
   components, and rejects unexpected ones (including merged library entries).
-  No broad storage permission, root, accessibility, or boot receiver of our own.
+  Both flavors request CAMERA only when the user explicitly starts barcode scanning;
+  photo and manual entry do not require it. No broad storage permission, root,
+  accessibility, or boot receiver of our own.
   The file picker requests local files, but content providers are not under
   this app's control. Backups are disabled, including explicit Android 12+ cloud and device-transfer exclusions, and checked in CI.
+
+Both flavors include the experimental local barcode scanner and optional browser
+handoff; see [native barcode workflow](../../docs/native-barcode.md). Version
+0.4-experiment combines the barcode and OCR quality experiments with the same
+application IDs as before.
 
 ## Safeguards
 

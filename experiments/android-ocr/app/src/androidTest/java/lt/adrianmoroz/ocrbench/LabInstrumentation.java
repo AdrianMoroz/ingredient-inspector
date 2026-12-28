@@ -29,6 +29,8 @@ public class LabInstrumentation extends Instrumentation {
         Activity activity = null;
         Process child = null;
         try {
+            BarcodeRegression.run();
+            verifyBarcodeScreen();
             Intent intent = new Intent(getTargetContext(), MainActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity = startActivitySync(intent);
@@ -73,5 +75,34 @@ public class LabInstrumentation extends Instrumentation {
             if (activity != null) activity.finish();
         }
     }
+    /** Smoke-test the actual native screen without granting camera permission or opening the browser. */
+    private void verifyBarcodeScreen() throws Exception {
+        Intent intent = new Intent(getTargetContext(), BarcodeActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        BarcodeActivity barcode = (BarcodeActivity) startActivitySync(intent);
+        try {
+            waitForIdleSync();
+            java.util.concurrent.FutureTask<Boolean> test = new java.util.concurrent.FutureTask<>(() -> {
+                java.lang.reflect.Field codeField = BarcodeActivity.class.getDeclaredField("code");
+                java.lang.reflect.Field openField = BarcodeActivity.class.getDeclaredField("open");
+                java.lang.reflect.Field currentField = BarcodeActivity.class.getDeclaredField("current");
+                for (java.lang.reflect.Field field : new java.lang.reflect.Field[]{codeField, openField, currentField})
+                    field.setAccessible(true);
+                android.widget.EditText code = (android.widget.EditText) codeField.get(barcode);
+                android.widget.Button open = (android.widget.Button) openField.get(barcode);
+                boolean ok = currentField.get(barcode) == null && !open.isEnabled();
+                code.setText("4006381333932");
+                ok &= !open.isEnabled();
+                code.setText("4006381333931");
+                ok &= open.isEnabled() && currentField.get(barcode) == null;
+                code.setText("");
+                return ok && !open.isEnabled();
+            });
+            runOnMainSync(test);
+            if (!test.get()) throw new AssertionError("Barcode screen validation failed");
+        } finally {
+            runOnMainSync(barcode::finish);
+            waitForIdleSync();
+        }
+    }
 }
-

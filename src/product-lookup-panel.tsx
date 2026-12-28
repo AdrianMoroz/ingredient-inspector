@@ -118,10 +118,43 @@ export function ProductLookupPanel({
 
 	if (!enabled)
 		return (
-			<p>
-				Online product lookup is disabled in this build pending provider
-				approval. You can still inspect an ingredient label.
-			</p>
+			<section aria-label="Product lookup alternatives">
+				<p>
+					Online product lookup is disabled in this build pending provider
+					approval. You can still inspect an ingredient label.
+				</p>
+				{isValidGtin(barcode) && (
+					<>
+						<p>
+							Open the barcode on an external database website. That site may
+							use cookies; this app does not send your watchlist.
+						</p>
+						<ul>
+							<li>
+								<a
+									href={`${PROVIDERS.beauty.origin}/product/${barcode}`}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									Open Beauty Facts
+								</a>
+							</li>
+							<li>
+								<a
+									href={`${PROVIDERS.food.origin}/product/${barcode}`}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									Open Food Facts
+								</a>
+							</li>
+						</ul>
+					</>
+				)}
+				<button type="button" onClick={onManual}>
+					Check the physical label instead
+				</button>
+			</section>
 		);
 
 	const product = result?.kind === "found" ? result.product : null;

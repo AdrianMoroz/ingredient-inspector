@@ -39,7 +39,7 @@ self.onmessage = async (event: MessageEvent<ImageData | Blob>) => {
 			? await detector.detect(event.data)
 			: [];
 		const results = await readBarcodes(event.data, {
-			formats: ["EAN13", "EAN8", "UPCA"],
+			formats: ["EAN13", "EAN8", "UPCA", "UPCE"],
 			maxNumberOfSymbols: 8,
 			tryHarder: true,
 			tryRotate: true,

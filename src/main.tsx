@@ -1,6 +1,7 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { isValidGtin } from "./barcode";
+import { expandUpce, isValidGtin } from "./barcode";
+import { parseBarcodeHandoff } from "./barcode-handoff";
 import { BrowserHelp } from "./browser-help";
 import { browserSupport, likelyInAppBrowser } from "./browser-support";
 import { CameraScanner } from "./camera-scanner";
@@ -46,6 +47,24 @@ function App() {
 	const [provider, setProvider] = useState<Provider>("beauty");
 	const lookupEnabled = import.meta.env.VITE_PRODUCT_LOOKUP_ENABLED === "true";
 	const [result, setResult] = useState<string | null>(null);
+	useEffect(() => {
+		const receive = () => {
+			const code = parseBarcodeHandoff(window.location.hash);
+			if (!code) return;
+			setMode("barcode");
+			setBarcode(code);
+			setResult("Barcode received from a link. No product lookup performed.");
+			// Fragment is local; remove it from the visible URL and current history entry.
+			window.history.replaceState(
+				window.history.state,
+				"",
+				window.location.pathname + window.location.search,
+			);
+		};
+		receive();
+		window.addEventListener("hashchange", receive);
+		return () => window.removeEventListener("hashchange", receive);
+	}, []);
 	return (
 		<main>
 			<p class="eyebrow">Development prototype</p>
@@ -139,6 +158,31 @@ function App() {
 							}}
 						/>
 						<button type="submit">Validate barcode</button>
+						<button
+							type="button"
+							disabled={!/^[0-9]{8}$/.test(barcode.trim())}
+							onClick={() => {
+								const expanded = expandUpce(barcode.trim());
+								if (expanded) {
+									setBarcode(expanded);
+									setResult(
+										"UPC-E expanded to UPC-A. No product lookup performed.",
+									);
+								} else setResult("Invalid UPC-E number or check digit.");
+							}}
+						>
+							Expand UPC-E (if printed as UPC-E)
+						</button>
+						<button
+							type="button"
+							disabled={!barcode}
+							onClick={() => {
+								setBarcode("");
+								setResult(null);
+							}}
+						>
+							Clear barcode
+						</button>
 					</form>
 					<p role="status" aria-label="Barcode result">
 						{result}

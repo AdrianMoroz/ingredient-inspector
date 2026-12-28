@@ -83,6 +83,13 @@ public class MainActivity extends Activity {
         setContentView(scroll);
         TextView title = label(layout, "Ingredient OCR Lab");
         title.setTextSize(25);
+        button(layout, "Barcode scanner", () -> {
+            if (MlEngine.isProcessing()) {
+                status.setText("Previous ML Kit operation is still stopping; try again shortly.");
+                return;
+            }
+            startActivity(new Intent(this, BarcodeActivity.class));
+        });
         label(layout, "Research only. No allergy safety verdict. " +
             (MlEngine.available() ? "Google ML Kit may collect metrics; test in airplane mode." : "Offline edition; no Google ML Kit."));
         status = label(layout, "Select an ingredient photograph.");
@@ -437,4 +444,3 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
-

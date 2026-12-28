@@ -48,3 +48,27 @@ test("production uses restrictive headers, canonical routing and no online looku
 		404,
 	);
 });
+
+test("production accepts a barcode handoff without querying a provider", async ({
+	page,
+}) => {
+	const requests: string[] = [];
+	page.on("request", (request) => requests.push(request.url()));
+	await page.goto("/#barcode=4006381333931");
+	await expect(page.getByLabel("Retail barcode (GTIN)")).toHaveValue(
+		"4006381333931",
+	);
+	await expect(
+		page.getByRole("link", { name: "Open Beauty Facts", exact: true }),
+	).toHaveAttribute(
+		"href",
+		"https://world.openbeautyfacts.org/product/4006381333931",
+	);
+	expect(
+		requests.filter(
+			(url) =>
+				url.includes("world.openbeautyfacts.org") ||
+				url.includes("world.openfoodfacts.org"),
+		),
+	).toEqual([]);
+});

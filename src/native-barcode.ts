@@ -41,7 +41,7 @@ export async function createNativeDecoder(
 	if (typeof ctor !== "function") return null;
 	try {
 		const available = await withTimeout(ctor.getSupportedFormats(), timeoutMs);
-		const formats = ["ean_13", "ean_8", "upc_a"].filter((format) =>
+		const formats = ["ean_13", "ean_8", "upc_a", "upc_e"].filter((format) =>
 			available.includes(format),
 		);
 		if (!formats.length) return null;

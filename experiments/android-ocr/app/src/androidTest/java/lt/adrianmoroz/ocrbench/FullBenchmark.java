@@ -219,6 +219,7 @@ final class FullBenchmark {
         test.waitForIdleSync();
         try {
             if (!MlEngine.available()) throw new IllegalStateException("Full benchmark requires benchmark flavor");
+            BarcodeRegression.run();
             boolean ok = true;
             String[][] lines = {
                 {"INGREDIENTS", "Aqua, Glycerin, Geraniol,", "Linalool, Citric Acid."},
@@ -245,4 +246,3 @@ final class FullBenchmark {
         }
     }
 }
-
