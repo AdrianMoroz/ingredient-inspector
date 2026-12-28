@@ -32,8 +32,10 @@ public class MainActivity extends Activity {
     private final List<Button> actions = new ArrayList<>();
     private TextView status, models, mlResult, glmResult;
     private ImageView preview;
-    private Button cancel, ml, glm;
+    private Button cancel, ml, mlCompare, glm;
     private Bitmap bitmap;
+    private Uri selectedPhoto;
+    private static final int ML_MAX_EDGE = 4096;
     private File image, model, projector, session;
     private volatile Process child;
     private volatile boolean cancelled, destroyed;
@@ -93,10 +95,16 @@ public class MainActivity extends Activity {
             status.setText(ok ? "Models removed." : "Could not remove all models.");
             refresh();
         });
-        if (MlEngine.available()) ml = button(layout, "Run Google ML Kit", () -> {
-            mlResult.setText("ML Kit: running");
-            start("Running ML Kit…", this::runMl);
-        });
+        if (MlEngine.available()) {
+            ml = button(layout, "Run Google ML Kit", () -> {
+                mlResult.setText("ML Kit: running");
+                start("Running ML Kit…", this::runMl);
+            });
+            mlCompare = button(layout, "Compare ML Kit (original + enhanced)", () -> {
+                mlResult.setText("ML Kit: running");
+                start("Comparing original and enhanced image…", this::runMlComparison);
+            });
+        }
         glm = button(layout, "Run GLM-OCR Q8 (CPU)", () -> {
             glmResult.setText("GLM-OCR: running");
             start("Checking model integrity and available resources…", this::runGlm);
@@ -121,6 +129,7 @@ public class MainActivity extends Activity {
     private void clearPhoto() {
         preview.setImageDrawable(null);
         bitmap = null;
+        selectedPhoto = null;
         image.delete();
         mlResult.setText(MlEngine.available() ? "ML Kit: not run" : "");
         glmResult.setText("GLM-OCR: not run");
@@ -141,6 +150,7 @@ public class MainActivity extends Activity {
             "\nVision file: " + (projector.isFile() ? "imported" : "missing"));
         for (Button b : actions) b.setEnabled(!busy);
         if (ml != null) ml.setEnabled(!busy && bitmap != null);
+        if (mlCompare != null) mlCompare.setEnabled(!busy && bitmap != null);
         glm.setEnabled(!busy && bitmap != null && image.isFile() && model.isFile() && projector.isFile());
         cancel.setEnabled(busy && !cancelled);
     }
@@ -179,6 +189,7 @@ public class MainActivity extends Activity {
                     ui(() -> {
                         if (cancelled) { image.delete(); return; }
                         bitmap = next;
+                        selectedPhoto = uri;
                         preview.setImageBitmap(next);
                         status.setText("Image ready: " + next.getWidth() + " × " + next.getHeight());
                     });
@@ -244,13 +255,71 @@ public class MainActivity extends Activity {
     }
     private void runMl() throws Exception {
         long start = SystemClock.elapsedRealtime();
-        String text = MlEngine.read(bitmap);
-        long ms = SystemClock.elapsedRealtime() - start;
-        if (!cancelled) ui(() -> {
+        Bitmap source = mlImage();
+        try {
+            long decodeMs = SystemClock.elapsedRealtime() - start;
             if (cancelled) return;
-            mlResult.setText("ML Kit — " + ms + " ms (includes initialization)\n\n" + text);
-            status.setText("ML Kit completed.");
-        });
+            String text = MlEngine.read(source);
+            long ms = SystemClock.elapsedRealtime() - start;
+            if (!cancelled) ui(() -> {
+                if (cancelled) return;
+                mlResult.setText("ML Kit — " + ms + " ms (decode " + decodeMs + " ms, input "
+                    + source.getWidth() + " × " + source.getHeight() + ")\\n\\n" + text);
+                status.setText("ML Kit completed.");
+            });
+        } finally {
+            if (source != bitmap) source.recycle();
+        }
+    }
+
+    private Bitmap mlImage() throws IOException {
+        // Decode the original through the user's local document provider. GLM's 2048px
+        // image remains unchanged, so both engines can still be compared at 2048px.
+        Uri uri = selectedPhoto;
+        if (uri == null) return bitmap; // Instrumentation's synthetic fixture.
+        try {
+            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), uri),
+                (decoder, info, source) -> {
+                    int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+                    if (w <= 0 || h <= 0 || w > 16000 || h > 16000 || (long) w * h > 100_000_000L)
+                        throw new IllegalArgumentException("Image dimensions exceed experiment limits");
+                    double scale = Math.min(1.0, (double) ML_MAX_EDGE / Math.max(w, h));
+                    decoder.setTargetSize(Math.max(1, (int) (w * scale)), Math.max(1, (int) (h * scale)));
+                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                });
+        } catch (RuntimeException e) {
+            throw new IOException("Unable to decode full-resolution ML Kit image", e);
+        }
+    }
+
+    private void runMlComparison() throws Exception {
+        long started = SystemClock.elapsedRealtime();
+        Bitmap source = mlImage();
+        try {
+            if (cancelled) return;
+            String baseline = MlEngine.read(source);
+            long baselineMs = SystemClock.elapsedRealtime() - started;
+            if (cancelled) return;
+            Bitmap enhanced = MlImageEnhancement.contrast(source);
+            String second;
+            try {
+                second = MlEngine.read(enhanced);
+            } finally {
+                enhanced.recycle();
+            }
+            long totalMs = SystemClock.elapsedRealtime() - started;
+            if (!cancelled) ui(() -> {
+                if (cancelled) return;
+                mlResult.setText("ML Kit comparison — " + totalMs + " ms total (baseline "
+                    + baselineMs + " ms, " + source.getWidth() + " × " + source.getHeight()
+                    + ")\\n\\nORIGINAL (unaltered):\\n" + baseline
+                    + "\\n\\nCONTRAST-ENHANCED (experimental, may be worse):\\n" + second
+                    + "\\n\\nCompare against the photograph. Neither pass proves an ingredient is absent.");
+                status.setText("ML Kit comparison completed; verify both readings.");
+            });
+        } finally {
+            if (source != bitmap) source.recycle();
+        }
     }
     private void runGlm() throws Exception {
         guardResources(true);
