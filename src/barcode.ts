@@ -24,3 +24,18 @@ export function isValidRetailBarcode(code: string, format: string): boolean {
 					: 0;
 	return code.length === length && isValidGtin(code);
 }
+
+/** UPC-E has eight printed digits but is not GTIN-8. Expand before validation. */
+export function expandUpce(code: string): string | null {
+	if (!/^[01][0-9]{7}$/.test(code)) return null;
+	const [system, a, b, c, d, e, last, check] = code;
+	let expanded: string;
+	if (last === "0" || last === "1" || last === "2")
+		expanded = `${system}${a}${b}${last}0000${c}${d}${e}${check}`;
+	else if (last === "3")
+		expanded = `${system}${a}${b}${c}00000${d}${e}${check}`;
+	else if (last === "4")
+		expanded = `${system}${a}${b}${c}${d}00000${e}${check}`;
+	else expanded = `${system}${a}${b}${c}${d}${e}0000${last}${check}`;
+	return isValidGtin(expanded) ? expanded : null;
+}

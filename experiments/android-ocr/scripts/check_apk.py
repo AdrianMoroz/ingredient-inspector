@@ -47,11 +47,12 @@ assert app.get(ns + "usesCleartextTraffic") == "false", "Cleartext enabled"
 package = "lt.adrianmoroz.ocrbench" + (".benchmark" if flavor == "benchmark" else "")
 assert root.get("package") == package, "Wrong application ID"
 allowed = {package + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"} if flavor == "benchmark" else set()
+runtime_allowed = {"android.permission.CAMERA"}
 permissions = {el.get(ns + "name") for el in root if el.tag.startswith("uses-permission")}
-assert permissions <= allowed, f"Unexpected permissions: {permissions - allowed}"
+assert permissions <= allowed | runtime_allowed, f"Unexpected permissions: {permissions - allowed - runtime_allowed}"
 declared = {el.get(ns + "name"): el.get(ns + "protectionLevel") for el in root.findall("permission")}
 assert declared.keys() <= allowed, f"Unexpected declared permissions: {declared.keys() - allowed}"
-for name in permissions:
+for name in permissions - runtime_allowed:
     assert declared.get(name) in ("0x2", "signature"), f"Non-signature permission: {name}"
 exported = []
 for element in app:

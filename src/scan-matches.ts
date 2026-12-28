@@ -1,7 +1,11 @@
-import { isValidRetailBarcode } from "./barcode";
+import { expandUpce, isValidRetailBarcode } from "./barcode";
 import type { RetailFormat, ScanMatch } from "./scanner-protocol";
 
 export function retailMatch(code: string, format: string): ScanMatch | null {
+	if (format === "UPCE") {
+		const expanded = expandUpce(code);
+		return expanded ? { code: expanded, format: "UPCA" } : null;
+	}
 	if (
 		(format === "EAN13" || format === "EAN8" || format === "UPCA") &&
 		isValidRetailBarcode(code, format)
@@ -31,6 +35,7 @@ export function nativeRetailMatch(
 	code: string,
 	format: string,
 ): ScanMatch | null {
+	if (format === "upc_e") return retailMatch(code, "UPCE");
 	const mapping: Record<string, RetailFormat> = {
 		ean_13: "EAN13",
 		ean_8: "EAN8",

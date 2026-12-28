@@ -29,6 +29,7 @@ public class LabInstrumentation extends Instrumentation {
         Activity activity = null;
         Process child = null;
         try {
+            BarcodeRegression.run();
             Intent intent = new Intent(getTargetContext(), MainActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity = startActivitySync(intent);

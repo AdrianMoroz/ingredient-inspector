@@ -117,3 +117,25 @@ test("missing records do not produce a no-match verdict", async ({ page }) => {
 		page.getByText("No watchlist terms detected in the available text."),
 	).not.toBeVisible();
 });
+
+test("barcode handoff prefills locally without an API request", async ({
+	page,
+}) => {
+	const requests: string[] = [];
+	await page.route("https://world.openbeautyfacts.org/**", async (route) => {
+		requests.push(route.request().url());
+		await route.fulfill({ json: fixture });
+	});
+	await page.goto(`/#barcode=${code}`);
+	await expect(page.getByLabel("Retail barcode (GTIN)")).toHaveValue(code);
+	await expect(
+		page.getByRole("status", { name: "Barcode result" }),
+	).toContainText("No product lookup performed");
+	expect(new URL(page.url()).hash).toBe("");
+	expect(requests).toEqual([]);
+	await page.getByRole("button", { name: "Clear barcode" }).click();
+	await expect(page.getByLabel("Retail barcode (GTIN)")).toHaveValue("");
+	await expect(
+		page.getByRole("button", { name: "Look up barcode" }),
+	).toBeDisabled();
+});

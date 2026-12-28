@@ -41,6 +41,7 @@ dependencyLocking {
     lockAllConfigurations()
 }
 dependencies {
+    implementation 'com.google.zxing:core:3.5.3'
     benchmarkImplementation 'com.google.mlkit:text-recognition:16.0.1'
 }
 
