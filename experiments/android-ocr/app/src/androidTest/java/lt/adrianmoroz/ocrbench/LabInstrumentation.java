@@ -33,6 +33,30 @@ public class LabInstrumentation extends Instrumentation {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity = startActivitySync(intent);
             waitForIdleSync();
+            // Run geometry and preprocessing checks in both the offline and benchmark builds.
+            int[] size = ImageLimits.size(8000, 6000, 4096, 8_000_000);
+            if ((long) size[0] * size[1] > 8_000_000 || size[0] > 4096 || size[1] > 4096)
+                throw new AssertionError("Image pixel budget failed");
+            int[] crop = ImageLimits.crop(100, 200, .25f, .25f, .75f, .75f);
+            if (!java.util.Arrays.equals(crop, new int[]{25, 50, 50, 100}))
+                throw new AssertionError("Crop coordinate mapping failed");
+            try {
+                ImageLimits.crop(100, 100, .9f, 0, .1f, 1);
+                throw new AssertionError("Invalid crop accepted");
+            } catch (IllegalArgumentException expected) {}
+            android.graphics.Bitmap fixture = android.graphics.Bitmap.createBitmap(10, 10, android.graphics.Bitmap.Config.ARGB_8888);
+            fixture.eraseColor(0xff808080);
+            for (boolean sharpen : new boolean[]{false, true}) {
+                android.graphics.Bitmap processed = MlImageEnhancement.transform(fixture, sharpen, () -> false);
+                if (processed.getPixel(5, 5) != 0xff808080 || fixture.getPixel(5, 5) != 0xff808080)
+                    throw new AssertionError("Flat image changed unexpectedly");
+                processed.recycle();
+            }
+            try {
+                MlImageEnhancement.transform(fixture, true, () -> true);
+                throw new AssertionError("Cancelled enhancement completed");
+            } catch (java.io.InterruptedIOException expected) {}
+            fixture.recycle();
             File exe = new File(getTargetContext().getApplicationInfo().nativeLibraryDir, "libocrcli.so");
             if (!exe.canExecute()) throw new AssertionError("Native executable unavailable");
             ProcessBuilder pb = new ProcessBuilder(exe.getAbsolutePath(), "--ocr-lab-probe");
@@ -50,3 +74,4 @@ public class LabInstrumentation extends Instrumentation {
         }
     }
 }
+
