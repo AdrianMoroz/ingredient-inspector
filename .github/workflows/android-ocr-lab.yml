@@ -67,6 +67,7 @@ jobs:
           javac -d "$tmp" app/src/main/java/lt/adrianmoroz/ocrbench/ModelFiles.java tests/ModelFilesTest.java
           java -cp "$tmp" lt.adrianmoroz.ocrbench.ModelFilesTest
           python3 tests/test_apk_inspection.py
+          python3 tests/test_signing_candidate.py
       - name: Compile the native OCR worker
         run: |
           set -euo pipefail
