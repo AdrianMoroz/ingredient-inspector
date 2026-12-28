@@ -116,4 +116,3 @@ APK files, or model weights are committed or included in review artifacts.
 - Google [ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android),
   [terms and privacy](https://developers.google.com/ml-kit/terms). This SDK is
   not an open-source model, and Google documents metrics collection.
-
