@@ -8,6 +8,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Debug;
@@ -88,6 +89,9 @@ final class FullBenchmark {
         }
         main(() -> {
             field("bitmap").set(activity, bitmap);
+            field("detailBitmap").set(activity, null);
+            field("selectedCrop").set(activity, null);
+            ((CropPreview) get("preview")).setPhoto(bitmap);
             Method refresh = MainActivity.class.getDeclaredMethod("refresh");
             refresh.setAccessible(true);
             refresh.invoke(activity);
@@ -141,6 +145,49 @@ final class FullBenchmark {
         return ok;
     }
 
+    private boolean cropAndQuality() throws Exception {
+        Bitmap original = label(new String[]{"INGREDIENTS", "Aqua, Glycerin, Geraniol,",
+            "Linalool, Citric Acid.", "Limonene, Benzyl Salicylate"});
+        select(original);
+        main(() -> {
+            field("detailBitmap").set(activity, Bitmap.createScaledBitmap(original, 2000, 480, true));
+            field("selectedCrop").set(activity, new RectF(0, 0, 1, .77f));
+            return null;
+        });
+        String[] expected = {"Geraniol", "Linalool"};
+        String[] absent = {"Limonene", "Benzyl Salicylate"};
+        boolean ok = true;
+        for (String engine : new String[]{"ml", "mlDetail", "mlCompare"}) {
+            long start = SystemClock.elapsedRealtime();
+            click(engine);
+            waitIdle(210_000);
+            String output = text("mlResult");
+            String status = text("status");
+            boolean pass = status.startsWith(engine.equals("mlCompare") ? "ML Kit comparison completed" : "ML Kit completed");
+            String[] sections = output.split("\n\n");
+            if (engine.equals("mlCompare")) {
+                pass &= sections.length >= 5;
+                if (sections.length >= 5) {
+                    for (int i = 1; i <= 3; i++) {
+                        for (String ingredient : expected) pass &= has(sections[i], ingredient);
+                        for (String ingredient : absent) pass &= !has(sections[i], ingredient);
+                    }
+                }
+            } else {
+                pass &= sections.length >= 2 && output.contains(engine.equals("ml") ? "1000 × 185" : "2000 × 370");
+                if (sections.length >= 2) {
+                    for (String ingredient : expected) pass &= has(sections[1], ingredient);
+                    for (String ingredient : absent) pass &= !has(sections[1], ingredient);
+                }
+            }
+            publish("BENCHMARK cropped " + engine + " pass=" + pass + " wall_ms="
+                + (SystemClock.elapsedRealtime() - start) + "\n" + status + "\n" + output);
+            ok &= pass;
+        }
+        // Re-select the unmodified fixture for the existing GLM cancellation checks.
+        return ok;
+    }
+
     private boolean cancellation() throws Exception {
         click("glm");
         long deadline = SystemClock.elapsedRealtime() + 60_000;
@@ -172,6 +219,7 @@ final class FullBenchmark {
         test.waitForIdleSync();
         try {
             if (!MlEngine.available()) throw new IllegalStateException("Full benchmark requires benchmark flavor");
+            BarcodeRegression.run();
             boolean ok = true;
             String[][] lines = {
                 {"INGREDIENTS", "Aqua, Glycerin, Geraniol,", "Linalool, Citric Acid."},
@@ -184,6 +232,8 @@ final class FullBenchmark {
                 ok &= recognize("ml", "label-" + (i + 1), expected[i], absent[i]);
                 ok &= recognize("glm", "label-" + (i + 1), expected[i], absent[i]);
             }
+            ok &= cropAndQuality();
+            select(label(lines[1]));
             ok &= cancellation();
             // A successful post-cancellation run demonstrates the job lock is released.
             ok &= recognize("glm", "post-cancel-label-2", expected[1], absent[1]);
