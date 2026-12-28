@@ -24,8 +24,12 @@ not an allergy safety tool. Install only a reviewed, locally signed test candida
 - One job at a time; model import capped, free-space preflight and 512 MiB
   free-space reserve, SHA-256 verified before atomic replacement and before
   native inference. Failed import preserves the prior model.
-- Bound source image dimensions, decode and resize to 2048 pixels, transactional
-  PNG replacement, clear both result views when replacing or clearing a photo.
+- Bound source image dimensions and pixels; the benchmark keeps an in-memory
+  high-detail image (up to 4096 pixels on the longest edge and 8 megapixels,
+  only with sufficient memory). The fast reading and GLM PNG remain capped at
+  2048 pixels. The photo is decoded once; no persistent URI grant or extra
+  image cache. PNG replacement is transactional; replacing/clearing a photo
+  clears both results.
 - Native subprocess with fixed arguments, no shell, four CPU threads, 4096
   context, 1024 output-token cap, 180-second inference timeout, bounded output
   files and failure/empty/truncation reporting. The patched native worker
@@ -44,6 +48,26 @@ not an allergy safety tool. Install only a reviewed, locally signed test candida
   [GLM-OCR-Q8_0 (950 MB)](https://huggingface.co/ggml-org/GLM-OCR-GGUF/blob/main/GLM-OCR-Q8_0.gguf)
   and [vision (484 MB)](https://huggingface.co/ggml-org/GLM-OCR-GGUF/blob/main/mmproj-GLM-OCR-Q8_0.gguf).
   Allow at least 3.5 GB free when including the original downloads.
+
+## ML Kit quality experiment (benchmark flavor only)
+
+- Optionally drag a rectangle around the entire ingredient list, including its
+  final line. Use whole photo to reset. The crop affects ML Kit only; GLM uses
+  the whole 2048px photo. Crop changes invalidate the old ML Kit result.
+- **Fast** reads the 2048px baseline (or its selected crop). **High detail**
+  reads the larger retained image (or its crop); if memory is insufficient at
+  selection time, this is the same resolution as fast mode.
+- **Compare** reads the same high-detail region three times: original pixels,
+  grayscale with a conservative percentile contrast stretch, and independently
+  sharpened grayscale. Each reading is shown separately with OCR/preprocessing
+  time, never silently corrected or combined. Enhancements can make OCR worse.
+  A partial comparison is marked as such if another pass stops or is cancelled.
+- One ML Kit recognizer per job, reused across variants; no parallel inference.
+  Memory/thermal checks run between passes, preprocessing checks cancellation
+  per row, and an outstanding SDK task prevents a new job after a timeout.
+  Neither improved speed nor accuracy is guaranteed until tested on actual
+  devices. Use the packaging as ground truth, never treat a missing match as
+  evidence of absence.
 
 ## Review and release gate
 
@@ -76,6 +100,8 @@ No production permissions, memory guards, timeout, or model output limits
 are changed. The harness injects two synthetic bitmaps, then uses the actual
 activity's ML Kit and GLM buttons, checks expected and absent terms, observes
 native cancellation and output cleanup, and confirms a post-cancel run.
+It also checks expected and absent terms in all three cropped ML Kit modes
+using a synthetic label with distractor text below the crop.
 It records wall time, sampled available system memory, app PSS and native
 process RSS when observable. Fixture injection bypasses the photo picker and
 model import UI; their coverage is separate. This does not establish real

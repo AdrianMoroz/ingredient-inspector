@@ -5,6 +5,7 @@ import android.app.ActivityManager;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.ImageDecoder;
+import android.graphics.RectF;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.PowerManager;
@@ -31,9 +32,15 @@ public class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final List<Button> actions = new ArrayList<>();
     private TextView status, models, mlResult, glmResult;
-    private ImageView preview;
-    private Button cancel, ml, glm;
+    private CropPreview preview;
+    private Button resetCrop;
+    private TextView cropStatus;
+    private Button cancel, ml, mlDetail, mlCompare, glm;
     private Bitmap bitmap;
+    private Bitmap detailBitmap;
+    private RectF selectedCrop;
+    private static final int ML_MAX_EDGE = 4096;
+    private static final long ML_MAX_PIXELS = 8_000_000L;
     private File image, model, projector, session;
     private volatile Process child;
     private volatile boolean cancelled, destroyed;
@@ -78,13 +85,18 @@ public class MainActivity extends Activity {
         title.setTextSize(25);
         label(layout, "Research only. No allergy safety verdict. " +
             (MlEngine.available() ? "Google ML Kit may collect metrics; test in airplane mode." : "Offline edition; no Google ML Kit."));
-        status = label(layout, "Select a cropped ingredient photograph.");
+        status = label(layout, "Select an ingredient photograph.");
         button(layout, "Select photo", () -> pick(PHOTO, "image/*"));
         button(layout, "Clear photo and results", () -> clearPhoto());
-        preview = new ImageView(this);
-        preview.setAdjustViewBounds(true);
-        preview.setMaxHeight(520);
-        layout.addView(preview);
+        cropStatus = label(layout, "Whole photo selected. Drag a box for ML Kit; include the final ingredient line.");
+        preview = new CropPreview(this, this::cropChanged);
+        layout.addView(preview, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, (int) (300 * getResources().getDisplayMetrics().density)));
+        resetCrop = button(layout, "Use whole photo", () -> preview.resetCrop());
+        if (!MlEngine.available()) {
+            cropStatus.setVisibility(android.view.View.GONE);
+            resetCrop.setVisibility(android.view.View.GONE);
+        }
         models = label(layout, "");
         button(layout, "Import GLM-OCR Q8 model", () -> pick(MODEL, "*/*"));
         button(layout, "Import GLM-OCR Q8 vision file", () -> pick(VISION, "*/*"));
@@ -93,11 +105,21 @@ public class MainActivity extends Activity {
             status.setText(ok ? "Models removed." : "Could not remove all models.");
             refresh();
         });
-        if (MlEngine.available()) ml = button(layout, "Run Google ML Kit", () -> {
-            mlResult.setText("ML Kit: running");
-            start("Running ML Kit…", this::runMl);
-        });
-        glm = button(layout, "Run GLM-OCR Q8 (CPU)", () -> {
+        if (MlEngine.available()) {
+            ml = button(layout, "Run Google ML Kit (fast)", () -> {
+                mlResult.setText("ML Kit: running");
+                start("Running ML Kit…", this::runMl);
+            });
+            mlDetail = button(layout, "Run ML Kit (high detail)", () -> {
+                mlResult.setText("ML Kit: running");
+                start("Reading high-detail image…", () -> runMl(true, false));
+            });
+            mlCompare = button(layout, "Compare ML Kit (high detail + contrast + sharpen)", () -> {
+                mlResult.setText("ML Kit: running");
+                start("Comparing original and enhanced image…", this::runMlComparison);
+            });
+        }
+        glm = button(layout, "Run GLM-OCR Q8 (CPU, whole photo)", () -> {
             glmResult.setText("GLM-OCR: running");
             start("Checking model integrity and available resources…", this::runGlm);
         });
@@ -119,12 +141,22 @@ public class MainActivity extends Activity {
         dir.delete();
     }
     private void clearPhoto() {
-        preview.setImageDrawable(null);
+        preview.setPhoto(null);
         bitmap = null;
+        detailBitmap = null;
+        selectedCrop = null;
+        cropStatus.setText("Whole photo selected. Drag a box for ML Kit; include the final ingredient line.");
         image.delete();
         mlResult.setText(MlEngine.available() ? "ML Kit: not run" : "");
         glmResult.setText("GLM-OCR: not run");
         status.setText("Photo cleared.");
+        refresh();
+    }
+    private void cropChanged() {
+        selectedCrop = preview.crop();
+        cropStatus.setText(selectedCrop == null ? "Whole photo selected." :
+            "Crop selected for ML Kit only. Ensure the entire ingredient list is included.");
+        mlResult.setText(MlEngine.available() ? "ML Kit: not run" : "");
         refresh();
     }
     private TextView label(LinearLayout l, String text) {
@@ -141,6 +173,10 @@ public class MainActivity extends Activity {
             "\nVision file: " + (projector.isFile() ? "imported" : "missing"));
         for (Button b : actions) b.setEnabled(!busy);
         if (ml != null) ml.setEnabled(!busy && bitmap != null);
+        if (mlDetail != null) mlDetail.setEnabled(!busy && bitmap != null);
+        preview.setEnabled(!busy && bitmap != null && MlEngine.available());
+        resetCrop.setEnabled(!busy && selectedCrop != null);
+        if (mlCompare != null) mlCompare.setEnabled(!busy && bitmap != null);
         glm.setEnabled(!busy && bitmap != null && image.isFile() && model.isFile() && projector.isFile());
         cancel.setEnabled(busy && !cancelled);
     }
@@ -158,16 +194,21 @@ public class MainActivity extends Activity {
         if (!"content".equals(uri.getScheme())) { status.setText("Unsupported file source."); return; }
         if (request == PHOTO) {
             clearPhoto();
-            start("Preparing identical image for both engines…", () -> {
-                Bitmap next = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), uri),
+            start("Preparing photo…", () -> {
+                boolean detail = MlEngine.available() && canUseDetail();
+                Bitmap original = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), uri),
                     (decoder, info, source) -> {
                         int w = info.getSize().getWidth(), h = info.getSize().getHeight();
                         if (w <= 0 || h <= 0 || w > 16000 || h > 16000 || (long)w * h > 100_000_000L)
                             throw new IllegalArgumentException("Image dimensions exceed experiment limits");
-                        double scale = Math.min(1.0, 2048.0 / Math.max(w, h));
-                        decoder.setTargetSize(Math.max(1, (int)(w * scale)), Math.max(1, (int)(h * scale)));
+                        int[] size = ImageLimits.size(w, h, detail ? ML_MAX_EDGE : 2048,
+                            detail ? ML_MAX_PIXELS : 2048L * 2048);
+                        decoder.setTargetSize(size[0], size[1]);
                         decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                        decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB));
                     });
+                int[] base = ImageLimits.size(original.getWidth(), original.getHeight(), 2048, 2048L * 2048);
+                Bitmap next = Bitmap.createScaledBitmap(original, base[0], base[1], true);
                 File tmp = new File(session, "input.partial");
                 try {
                     ModelFiles.requireSpace(session, 32 * MIB);
@@ -179,8 +220,11 @@ public class MainActivity extends Activity {
                     ui(() -> {
                         if (cancelled) { image.delete(); return; }
                         bitmap = next;
-                        preview.setImageBitmap(next);
-                        status.setText("Image ready: " + next.getWidth() + " × " + next.getHeight());
+                        detailBitmap = original;
+                        preview.setPhoto(next);
+                        status.setText("Image ready: " + next.getWidth() + " × " + next.getHeight()
+                            + (MlEngine.available() ? " (high detail: " + original.getWidth() + " × " + original.getHeight()
+                                + (detail ? ")" : "; memory-limited to fast resolution)") : ""));
                     });
                 } finally { tmp.delete(); }
             });
@@ -208,7 +252,12 @@ public class MainActivity extends Activity {
     }
     private void start(String message, Job job) {
         if (busy) return;
-        if (!ACTIVE_JOB.compareAndSet(false, true)) { status.setText("Previous operation is still stopping; try again shortly."); return; }
+        if (MlEngine.isProcessing() || !ACTIVE_JOB.compareAndSet(false, true)) {
+            status.setText("Previous operation is still stopping; try again shortly.");
+            if ("ML Kit: running".contentEquals(mlResult.getText())) mlResult.setText("ML Kit: no completed result");
+            if ("GLM-OCR: running".contentEquals(glmResult.getText())) glmResult.setText("GLM-OCR: no completed result");
+            return;
+        }
         busy = true; cancelled = false; status.setText(message); refresh();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         worker.submit(() -> {
@@ -242,14 +291,92 @@ public class MainActivity extends Activity {
             throw new IOException("Stopped: device thermal throttling; allow it to cool");
         if (cancelled) throw new InterruptedIOException("Cancelled");
     }
-    private void runMl() throws Exception {
-        long start = SystemClock.elapsedRealtime();
-        String text = MlEngine.read(bitmap);
-        long ms = SystemClock.elapsedRealtime() - start;
-        if (!cancelled) ui(() -> {
+    private boolean canUseDetail() {
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        getSystemService(ActivityManager.class).getMemoryInfo(info);
+        Runtime runtime = Runtime.getRuntime();
+        long heapFree = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory());
+        return !info.lowMemory && info.availMem >= 512 * MIB && heapFree >= 128 * MIB;
+    }
+    private void guardMl() throws IOException {
+        if (cancelled) throw new InterruptedIOException("Cancelled");
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        getSystemService(ActivityManager.class).getMemoryInfo(info);
+        if (info.lowMemory || info.availMem < 256 * MIB)
+            throw new IOException("Stopped: insufficient available memory");
+        if (getSystemService(PowerManager.class).getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE)
+            throw new IOException("Stopped: device thermal throttling; allow it to cool");
+    }
+    private void runMl() throws Exception { runMl(false, false); }
+    private void runMlComparison() throws Exception { runMl(true, true); }
+
+    private void runMl(boolean detail, boolean compare) throws Exception {
+        guardMl();
+        long started = SystemClock.elapsedRealtime();
+        Bitmap original = detail && detailBitmap != null ? detailBitmap : bitmap;
+        RectF crop = selectedCrop;
+        Bitmap source = original;
+        if (crop != null) {
+            int[] r = ImageLimits.crop(original.getWidth(), original.getHeight(), crop.left, crop.top, crop.right, crop.bottom);
+            Runtime rt = Runtime.getRuntime();
+            if (rt.maxMemory() - (rt.totalMemory() - rt.freeMemory()) < 4L * r[2] * r[3] + 32 * MIB)
+                throw new IOException("Not enough memory to crop; try fast mode or reselect a smaller photo");
+            source = Bitmap.createBitmap(original, r[0], r[1], r[2], r[3]);
+        }
+        int width = source.getWidth(), height = source.getHeight();
+        String input = width + " × " + height + (crop == null ? ", whole photo" : ", crop");
+        StringBuilder readings = new StringBuilder();
+        try (MlEngine engine = new MlEngine()) {
+            guardMl();
+            long pass = SystemClock.elapsedRealtime();
+            String raw = engine.read(source);
+            guardMl();
+            long ms = SystemClock.elapsedRealtime() - pass;
+            long totalMs = SystemClock.elapsedRealtime() - started;
+            if (!compare) {
+                ui(() -> {
+                    if (cancelled) return;
+                    mlResult.setText("ML Kit — " + totalMs
+                        + " ms total (" + ms + " ms OCR, " + input + ")\n\n" + raw);
+                    status.setText("ML Kit completed.");
+                });
+                return;
+            }
+            readings.append("ORIGINAL — ").append(ms).append(" ms OCR\n").append(raw);
+            publishComparison(readings.toString(), input, started, false);
+            for (boolean sharpen : new boolean[]{false, true}) {
+                guardMl();
+                Runtime rt = Runtime.getRuntime();
+                long heapFree = rt.maxMemory() - (rt.totalMemory() - rt.freeMemory());
+                if (heapFree < 4L * width * height + 32 * MIB)
+                    throw new IOException("Insufficient memory for enhancement; original reading retained");
+                String name = sharpen ? "SHARPENED" : "CONTRAST";
+                ui(() -> status.setText("Reading " + name.toLowerCase(java.util.Locale.ROOT) + " variant…"));
+                long prep = SystemClock.elapsedRealtime();
+                Bitmap enhanced = MlImageEnhancement.transform(source, sharpen, () -> cancelled);
+                long prepMs = SystemClock.elapsedRealtime() - prep;
+                guardMl();
+                pass = SystemClock.elapsedRealtime();
+                String second = engine.read(enhanced);
+                enhanced.recycle(); // SDK task has completed successfully.
+                guardMl();
+                readings.append("\n\n").append(name).append(" — ").append(prepMs).append(" ms prep, ")
+                    .append(SystemClock.elapsedRealtime() - pass).append(" ms OCR\n").append(second);
+                publishComparison(readings.toString(), input, started, sharpen);
+            }
+        }
+        // Do not recycle input bitmaps here: an SDK timeout may leave native processing active.
+        // Unreferenced bitmaps are reclaimed normally once the task releases them.
+    }
+
+    private void publishComparison(String raw, String input, long started, boolean complete) {
+        long elapsed = SystemClock.elapsedRealtime() - started;
+        ui(() -> {
             if (cancelled) return;
-            mlResult.setText("ML Kit — " + ms + " ms (includes initialization)\n\n" + text);
-            status.setText("ML Kit completed.");
+            mlResult.setText("ML Kit comparison — " + elapsed + " ms (" + input + ")"
+                + (complete ? "" : " — PARTIAL, more passes pending or stopped")
+                + "\n\n" + raw + "\n\nVerify every reading against the label. No match is not proof of absence.");
+            if (complete) status.setText("ML Kit comparison completed; verify all readings.");
         });
     }
     private void runGlm() throws Exception {
@@ -310,3 +437,4 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
