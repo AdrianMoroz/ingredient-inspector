@@ -51,6 +51,7 @@ public class LabInstrumentation extends Instrumentation {
             });
             runOnMainSync(controls);
             if (!controls.get()) throw new AssertionError("GLM controls or default safety settings invalid");
+            verifySystemBack(lab);
             // Run geometry and preprocessing checks in both the offline and benchmark builds.
             int[] size = ImageLimits.size(8000, 6000, 4096, 8_000_000);
             if ((long) size[0] * size[1] > 8_000_000 || size[0] > 4096 || size[1] > 4096)
@@ -91,6 +92,26 @@ public class LabInstrumentation extends Instrumentation {
             if (activity != null) activity.finish();
         }
     }
+    private void verifySystemBack(MainActivity activity) throws Exception {
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField("notes");
+        field.setAccessible(true);
+        FieldNotes notes = (FieldNotes) field.get(activity);
+        runOnMainSync(notes::openLab);
+        waitForIdleSync();
+        // Exercise Android dispatch instead of calling the on-screen button.
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+        long deadline = android.os.SystemClock.uptimeMillis() + 5000;
+        while (android.os.SystemClock.uptimeMillis() < deadline) {
+            java.util.concurrent.FutureTask<Boolean> home = new java.util.concurrent.FutureTask<>(() ->
+                !activity.isFinishing() && activity.hasWindowFocus()
+                && activity.findViewById(android.R.id.content).findViewWithTag("inspector-home") != null);
+            runOnMainSync(home);
+            if (home.get()) return;
+            android.os.SystemClock.sleep(50);
+        }
+        throw new AssertionError("System Back did not return from the lab to Home");
+    }
+
     /** Smoke-test the actual native screen without granting camera permission or opening the browser. */
     private void verifyBarcodeScreen() throws Exception {
         Intent intent = new Intent(getTargetContext(), BarcodeActivity.class);

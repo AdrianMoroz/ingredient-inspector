@@ -40,9 +40,41 @@ public class MainActivity extends Activity {
     private FieldNotes notes;
     private String completed = "";
 
+    private Runnable unregisterBack;
+
+    // Leave the system in charge at the root, including the back-to-home animation.
+    void setInAppBack(boolean enabled) {
+        if (android.os.Build.VERSION.SDK_INT < 33) return;
+        if (enabled && unregisterBack == null) {
+            unregisterBack = BackApi33.register(this);
+        } else if (!enabled && unregisterBack != null) {
+            unregisterBack.run();
+            unregisterBack = null;
+        }
+    }
+
+    @android.annotation.TargetApi(33)
+    private static final class BackApi33 {
+        static Runnable register(MainActivity host) {
+            android.window.OnBackInvokedDispatcher dispatcher = host.getOnBackInvokedDispatcher();
+            android.window.OnBackInvokedCallback callback = host::handleBack;
+            dispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            return () -> dispatcher.unregisterOnBackInvokedCallback(callback);
+        }
+    }
+
+    private boolean handleBack() {
+        if (busy) {
+            requestCancel();
+            return true;
+        }
+        return notes != null && notes.back();
+    }
+
+    // Android 10–12 and devices using legacy dispatch.
     @Override public void onBackPressed() {
-        if (busy) { requestCancel(); return; }
-        if (notes == null || !notes.back()) super.onBackPressed();
+        if (!handleBack()) super.onBackPressed();
     }
 
     private void setReading(String value) {
@@ -660,6 +692,7 @@ public class MainActivity extends Activity {
         super.onStop();
     }
     @Override protected void onDestroy() {
+        setInAppBack(false);
         destroyed = true;
         if (!cancelled) cancelReason = "Activity destroyed; task cancelled";
         cancelled = true;

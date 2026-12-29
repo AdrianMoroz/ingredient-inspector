@@ -179,3 +179,9 @@ files in the repository or ordinary Actions variables.
   is required for basic testing.
 
 Public release requires a separate decision and a broader review.
+
+## System Back
+
+- Try both the navigation button and the edge gesture. From Home, open the photo lab and go back. Home should reappear. A second Back should leave the app.
+- Enter a sample label, open the watchlist, and return using Back. If the keyboard is open, dismiss it first. Check that the draft survives. From results, Back should restore the editor.
+- During OCR, press Back to cancel. Once the operation stops, press Back again to return home. Leaving the barcode scanner should release the camera.

@@ -1,7 +1,6 @@
 import { render } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { BarcodeForm } from "./barcode/barcode-form";
-import { parseBarcodeHandoff } from "./barcode/barcode-handoff";
 import { CameraScanner } from "./barcode/camera-scanner";
 import kit from "./field-kit.svg?no-inline";
 import {
@@ -17,6 +16,7 @@ import type { Provider } from "./lookup/product-lookup";
 import { ProductLookupPanel } from "./lookup/product-lookup-panel";
 import { BrowserHelp } from "./platform/browser-help";
 import { browserSupport, likelyInAppBrowser } from "./platform/browser-support";
+import { useNavigation } from "./platform/navigation";
 import { PwaControls } from "./platform/pwa";
 import { useWatchlist } from "./watchlist/use-watchlist";
 import { WatchlistPanel } from "./watchlist/watchlist-panel";
@@ -27,9 +27,6 @@ selectLanguage(initialLanguage, false);
 
 function App() {
 	const [language, setLanguage] = useState(initialLanguage);
-	const [mode, setMode] = useState<
-		"home" | "barcode" | "label" | "manual" | "watchlist"
-	>("home");
 	const { watchlist, updateWatchlist } = useWatchlist();
 	const [support] = useState(browserSupport);
 	const [likelyEmbedded] = useState(() =>
@@ -41,26 +38,11 @@ function App() {
 	const [provider, setProvider] = useState<Provider>("beauty");
 	const lookupEnabled = import.meta.env.VITE_PRODUCT_LOOKUP_ENABLED === "true";
 	const [result, setResult] = useState<string | null>(null);
-	useEffect(() => {
-		const receive = () => {
-			const code = parseBarcodeHandoff(window.location.hash);
-			if (!code) return;
-			setMode("barcode");
-			setBarcode(code);
-			setResult(
-				t("Barcode received from a link. No product lookup performed."),
-			);
-			// Fragment is local; remove it from the visible URL and current history entry.
-			window.history.replaceState(
-				window.history.state,
-				"",
-				window.location.pathname + window.location.search,
-			);
-		};
-		receive();
-		window.addEventListener("hashchange", receive);
-		return () => window.removeEventListener("hashchange", receive);
+	const receiveBarcode = useCallback((code: string) => {
+		setBarcode(code);
+		setResult(t("Barcode received from a link. No product lookup performed."));
 	}, []);
+	const { mode, navigate } = useNavigation(receiveBarcode);
 	const previous = useRef(mode);
 	useEffect(() => {
 		if (previous.current === mode) return;
@@ -77,7 +59,7 @@ function App() {
 		setText: setLabelText,
 		onReset: () => {
 			setLabelText("");
-			setMode("home");
+			navigate("home");
 		},
 	};
 	return (
@@ -117,20 +99,20 @@ function App() {
 						<button
 							type="button"
 							class="primary"
-							onClick={() => setMode("label")}
+							onClick={() => navigate("label")}
 						>
 							{t("Photograph ingredients")}
 						</button>
-						<button type="button" onClick={() => setMode("manual")}>
+						<button type="button" onClick={() => navigate("manual")}>
 							{t("Paste or type text")}
 						</button>
-						<button type="button" onClick={() => setMode("barcode")}>
+						<button type="button" onClick={() => navigate("barcode")}>
 							{t("Scan a barcode")}
 						</button>
 						<button
 							class="list-link"
 							type="button"
-							onClick={() => setMode("watchlist")}
+							onClick={() => navigate("watchlist")}
 						>
 							<span>
 								{t("My watchlist ({0})", terms.length)}
@@ -149,13 +131,13 @@ function App() {
 				</>
 			) : (
 				<nav class="tabs" aria-label={t("Tools")}>
-					<button type="button" onClick={() => setMode("home")}>
+					<button type="button" onClick={() => navigate("home")}>
 						{t("← Home")}
 					</button>
 					<button
 						type="button"
 						aria-pressed={mode === "watchlist"}
-						onClick={() => setMode("watchlist")}
+						onClick={() => navigate("watchlist")}
 					>
 						{t("My watchlist ({0})", terms.length)}
 					</button>
@@ -220,7 +202,7 @@ function App() {
 						onLookup={() => setResult(null)}
 						onManual={() => {
 							setLabelText("");
-							setMode("label");
+							navigate("label");
 						}}
 					/>
 				</>
@@ -235,21 +217,21 @@ function App() {
 					<button
 						type="button"
 						aria-pressed={mode === "barcode"}
-						onClick={() => setMode("barcode")}
+						onClick={() => navigate("barcode")}
 					>
 						{t("Barcode")}
 					</button>
 					<button
 						type="button"
 						aria-pressed={mode === "label"}
-						onClick={() => setMode("label")}
+						onClick={() => navigate("label")}
 					>
 						{t("Photograph ingredients")}
 					</button>
 					<button
 						type="button"
 						aria-pressed={mode === "manual"}
-						onClick={() => setMode("manual")}
+						onClick={() => navigate("manual")}
 					>
 						{t("Paste or type text")}
 					</button>

@@ -57,6 +57,7 @@ final class FieldNotes {
 
     private void show(LinearLayout layout, Runnable previous) {
         back = previous;
+        host.setInAppBack(previous != null);
         scroll.removeAllViews();
         scroll.addView(layout);
         scroll.scrollTo(0, 0);
@@ -83,6 +84,7 @@ final class FieldNotes {
 
     void home() {
         LinearLayout root = screen("Ingredient Inspector", null);
+        root.setTag("inspector-home");
         LinearLayout hero = new LinearLayout(host);
         hero.setOrientation(LinearLayout.VERTICAL);
         page(hero);
