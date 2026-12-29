@@ -43,6 +43,10 @@ public final class BarcodeActivity extends Activity {
         long lastFrame;
     }
 
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(AppLanguage.apply(base));
+    }
+
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         thread = new HandlerThread("local-barcode");
@@ -61,23 +65,23 @@ public final class BarcodeActivity extends Activity {
         });
         setContentView(scroll);
         TextView heading = new TextView(this);
-        heading.setText("Retail barcode");
+        heading.setText(getString(R.string.retail_barcode));
         heading.setTextSize(34);
         heading.setTextColor(InspectorStyle.INK);
         heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         heading.setAccessibilityHeading(true);
         layout.addView(heading);
         TextView info = new TextView(this);
-        info.setText("Barcode decoding stays on this device. A valid barcode is not an ingredient or allergy safety result.");
+        info.setText(getString(R.string.barcode_warning));
         layout.addView(info);
         status = new TextView(this);
-        status.setText("Start camera, choose a photo, or enter a barcode.");
+        status.setText(getString(R.string.barcode_instructions));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         layout.addView(status);
-        start = button(layout, "Start barcode camera", this::requestCamera);
+        start = button(layout, getString(R.string.start_barcode_camera), this::requestCamera);
         InspectorStyle.style(start, InspectorStyle.INK);
         surface = new SurfaceView(this);
-        surface.setContentDescription("Live barcode camera preview");
+        surface.setContentDescription(getString(R.string.live_barcode_camera_preview));
         surface.setVisibility(View.GONE);
         layout.addView(surface, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, (int) (320 * getResources().getDisplayMetrics().density)));
@@ -89,17 +93,17 @@ public final class BarcodeActivity extends Activity {
             @Override public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {}
             @Override public void surfaceDestroyed(SurfaceHolder holder) {
                 surfaceReady = false;
-                if (current != null) stopCamera("Camera stopped.");
+                if (current != null) stopCamera(getString(R.string.camera_stopped));
             }
         });
-        stop = button(layout, "Stop camera", () -> stopCamera("Camera stopped."));
-        torch = button(layout, "Toggle flashlight", this::toggleTorch);
-        photo = button(layout, "Scan barcode from photo", this::pickPhoto);
+        stop = button(layout, getString(R.string.stop_camera), () -> stopCamera(getString(R.string.camera_stopped)));
+        torch = button(layout, getString(R.string.toggle_flashlight), this::toggleTorch);
+        photo = button(layout, getString(R.string.scan_barcode_from_photo), this::pickPhoto);
         candidates = new LinearLayout(this);
         candidates.setOrientation(LinearLayout.VERTICAL);
         layout.addView(candidates);
         TextView label = new TextView(this);
-        label.setText("Retail barcode (GTIN)");
+        label.setText(getString(R.string.retail_barcode_gtin));
         layout.addView(label);
         code = new EditText(this);
         code.setId(View.generateViewId());
@@ -117,29 +121,29 @@ public final class BarcodeActivity extends Activity {
             }
             public void afterTextChanged(Editable s) {}
         });
-        button(layout, "Clear barcode", () -> {
-            stopCamera("Barcode cleared.");
+        button(layout, getString(R.string.clear_barcode), () -> {
+            stopCamera(getString(R.string.barcode_cleared));
             imageGeneration++;
             reading = false;
             candidates.removeAllViews();
             code.setText("");
             refresh();
         });
-        expand = button(layout, "Expand UPC-E (if printed as UPC-E)", () -> {
+        expand = button(layout, getString(R.string.expand_upce), () -> {
             String expanded = RetailDecoder.retail(code.getText().toString(), com.google.zxing.BarcodeFormat.UPC_E);
-            if (expanded == null) status.setText("Invalid UPC-E number or check digit.");
+            if (expanded == null) status.setText(getString(R.string.invalid_upce));
             else {
                 code.setText(expanded);
-                status.setText("UPC-E expanded to UPC-A. No product lookup performed.");
+                status.setText(getString(R.string.expanded_upce));
             }
         });
-        copy = button(layout, "Copy valid barcode", () -> {
+        copy = button(layout, getString(R.string.copy_valid_barcode), () -> {
             String value = code.getText().toString();
             if (!RetailDecoder.validGtin(value)) return;
-            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Retail barcode", value));
-            status.setText("Barcode copied to the system clipboard.");
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(getString(R.string.retail_barcode), value));
+            status.setText(getString(R.string.barcode_copied));
         });
-        open = button(layout, "Open in Ingredient Inspector website", () -> {
+        open = button(layout, getString(R.string.open_website), () -> {
             String value = code.getText().toString();
             if (!RetailDecoder.validGtin(value)) return;
             // Deliberate external browser navigation only. No app networking, no photo or watchlist.
@@ -148,13 +152,13 @@ public final class BarcodeActivity extends Activity {
                 intent.addCategory(Intent.CATEGORY_BROWSABLE);
                 startActivity(intent);
             } catch (android.content.ActivityNotFoundException e) {
-                status.setText("No browser available. Copy the barcode instead.");
+                status.setText(getString(R.string.browser_unavailable));
             }
         });
         TextView handoffInfo = new TextView(this);
-        handoffInfo.setText("Opening the website passes only the validated number to your browser. The browser may connect to the site; the lab itself has no internet permission. Copying is optional and uses the system clipboard.");
+        handoffInfo.setText(getString(R.string.handoff_notice));
         layout.addView(handoffInfo);
-        button(layout, "Back to home", this::finish);
+        button(layout, getString(R.string.back_to_home), this::finish);
         refresh();
     }
 
@@ -174,7 +178,7 @@ public final class BarcodeActivity extends Activity {
         if (!live) torch.setEnabled(false);
         String value = code.getText().toString();
         boolean valid = !live && !reading && RetailDecoder.validGtin(value);
-        validity.setText(value.isEmpty() ? "" : valid ? "Valid GTIN check digit." : "Check the number and check digit.");
+        validity.setText(value.isEmpty() ? "" : valid ? getString(R.string.valid_gtin_check_digit) : getString(R.string.invalid_check_digit));
         expand.setEnabled(!live && !reading && value.matches("[0-9]{8}"));
         copy.setEnabled(valid);
         open.setEnabled(valid);
@@ -189,7 +193,7 @@ public final class BarcodeActivity extends Activity {
         code.setText(""); candidates.removeAllViews();
         current = new Session();
         surface.setVisibility(View.VISIBLE);
-        status.setText("Opening rear camera…");
+        status.setText(getString(R.string.opening_rear_camera));
         refresh();
         openWhenReady();
     }
@@ -197,7 +201,7 @@ public final class BarcodeActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == CAMERA_PERMISSION) status.setText(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED
-            ? "Camera permission granted. Tap Start barcode camera." : "Camera denied. Use a photo or manual entry.");
+            ? getString(R.string.camera_granted) : getString(R.string.camera_denied));
     }
 
     private void openWhenReady() {
@@ -247,7 +251,7 @@ public final class BarcodeActivity extends Activity {
                 List<String> flashes = parameters.getSupportedFlashModes();
                 boolean canTorch = flashes != null && flashes.contains(Camera.Parameters.FLASH_MODE_TORCH)
                     && flashes.contains(Camera.Parameters.FLASH_MODE_OFF);
-                s.camera.setErrorCallback((error, camera) -> failure(s, "Camera error. Try a photo."));
+                s.camera.setErrorCallback((error, camera) -> failure(s, getString(R.string.camera_error_try_a_photo)));
                 s.camera.setPreviewCallbackWithBuffer((frame, camera) -> {
                     if (!s.active || frame == null) return;
                     try {
@@ -261,12 +265,12 @@ public final class BarcodeActivity extends Activity {
                             release(s);
                             runOnUiThread(() -> {
                                 if (current != s || destroyed) return;
-                                stopCamera("Barcode detected.");
+                                stopCamera(getString(R.string.barcode_detected));
                                 showMatches(found);
                             });
                         }
                     } catch (RuntimeException | OutOfMemoryError error) {
-                        failure(s, "Barcode decoding stopped. Try a photo.");
+                        failure(s, getString(R.string.barcode_stopped));
                     } finally {
                         if (s.active && s.camera == camera) {
                             try { camera.addCallbackBuffer(frame); } catch (RuntimeException ignored) {}
@@ -278,11 +282,11 @@ public final class BarcodeActivity extends Activity {
                 runOnUiThread(() -> {
                     if (current == s && s.active && !destroyed) {
                         torch.setEnabled(canTorch);
-                        status.setText("Aim at one barcode; hold steady and include both ends.");
+                        status.setText(getString(R.string.barcode_aim));
                     }
                 });
             } catch (Exception | OutOfMemoryError e) {
-                failure(s, "Camera unavailable. Try a photo or manual entry.");
+                failure(s, getString(R.string.camera_unavailable));
             }
         });
     }
@@ -311,7 +315,7 @@ public final class BarcodeActivity extends Activity {
             worker.post(() -> release(s));
         }
         surface.setVisibility(View.GONE);
-        torch.setText("Toggle flashlight");
+        torch.setText(getString(R.string.toggle_flashlight));
         status.setText(message);
         refresh();
     }
@@ -326,9 +330,9 @@ public final class BarcodeActivity extends Activity {
                 s.camera.setParameters(p);
                 s.torch = !s.torch;
                 boolean on = s.torch;
-                runOnUiThread(() -> { if (current == s) torch.setText(on ? "Turn flashlight off" : "Turn flashlight on"); });
+                runOnUiThread(() -> { if (current == s) torch.setText(on ? getString(R.string.turn_flashlight_off) : getString(R.string.turn_flashlight_on)); });
             } catch (RuntimeException e) {
-                runOnUiThread(() -> { if (current == s) status.setText("Flashlight unavailable."); });
+                runOnUiThread(() -> { if (current == s) status.setText(getString(R.string.flashlight_unavailable)); });
             }
         });
     }
@@ -349,18 +353,18 @@ public final class BarcodeActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
         try { startActivityForResult(intent, PHOTO); }
-        catch (android.content.ActivityNotFoundException e) { status.setText("Photo picker unavailable."); }
+        catch (android.content.ActivityNotFoundException e) { status.setText(getString(R.string.photo_picker_unavailable)); }
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request != PHOTO || result != RESULT_OK || data == null || data.getData() == null || destroyed) return;
         Uri uri = data.getData();
-        if (!"content".equals(uri.getScheme())) { status.setText("Unsupported file source."); return; }
+        if (!"content".equals(uri.getScheme())) { status.setText(getString(R.string.unsupported_file_source)); return; }
         final int generation = ++imageGeneration;
         reading = true;
         code.setText(""); candidates.removeAllViews();
-        status.setText("Reading photo locally…");
+        status.setText(getString(R.string.reading_photo_locally));
         refresh();
         worker.post(() -> {
             Bitmap bitmap = null;
@@ -391,7 +395,7 @@ public final class BarcodeActivity extends Activity {
                 checkResources();
                 if (generation == imageGeneration) found = RetailDecoder.decode(luma, w, h, true);
             } catch (Exception | OutOfMemoryError e) {
-                failure = "Could not read photo. Try a smaller, clearer image.";
+                failure = getString(R.string.photo_failed);
             } finally { if (bitmap != null) bitmap.recycle(); }
             List<String> results = found;
             String message = failure;
@@ -407,16 +411,16 @@ public final class BarcodeActivity extends Activity {
     private void showMatches(List<String> found) {
         candidates.removeAllViews();
         code.setText("");
-        if (found.isEmpty()) status.setText("No valid retail barcode found. Try a clearer photo or manual entry.");
+        if (found.isEmpty()) status.setText(getString(R.string.barcode_missing));
         else if (found.size() == 1) {
             code.setText(found.get(0));
-            status.setText("Valid barcode detected. No product lookup performed.");
+            status.setText(getString(R.string.valid_barcode_detected));
         } else {
-            status.setText("Multiple valid barcodes. Choose the code printed on the product.");
+            status.setText(getString(R.string.barcode_multiple));
             for (String value : found) button(candidates, value, () -> {
                 code.setText(value);
                 candidates.removeAllViews();
-                status.setText("Barcode selected. No product lookup performed.");
+                status.setText(getString(R.string.barcode_selected));
             });
         }
         refresh();
@@ -424,11 +428,11 @@ public final class BarcodeActivity extends Activity {
     @Override protected void onResume() { super.onResume(); resumed = true; }
     @Override protected void onPause() {
         resumed = false;
-        if (current != null) stopCamera("Camera stopped when leaving the scanner.");
+        if (current != null) stopCamera(getString(R.string.scanner_closed));
         if (reading) {
             imageGeneration++;
             reading = false;
-            status.setText("Photo scan cancelled.");
+            status.setText(getString(R.string.photo_scan_cancelled));
             refresh();
         }
         super.onPause();
@@ -436,7 +440,7 @@ public final class BarcodeActivity extends Activity {
     @Override protected void onDestroy() {
         destroyed = true;
         imageGeneration++;
-        if (current != null) stopCamera("Camera stopped.");
+        if (current != null) stopCamera(getString(R.string.camera_stopped));
         thread.quitSafely();
         super.onDestroy();
     }

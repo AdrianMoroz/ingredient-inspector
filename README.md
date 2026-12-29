@@ -29,6 +29,12 @@ Phase 1: technical feasibility prototype. Live camera barcode, on-device OCR and
 - [Cloudflare Workers Static Assets deployment and setup](docs/deployment.md)
 - [Product lookup feasibility, API compliance and activation checklist](docs/product-lookup.md)
 
+## Interface languages
+
+Choose English, Lietuvių or Polski on the home screen. The website and Android app start with the device language when supported and remember your choice separately. Changing the interface leaves ingredient names and scanned text untranslated. On the web, choose the label language separately for Tesseract.
+
+Web messages live in [src/i18n](src/i18n). Keep placeholders such as `{0}` in both translations. Android uses [native string resources](experiments/android-ocr/app/src/main/res) in `values`, `values-lt` and `values-pl`. Technical benchmark output and external error details can remain in English.
+
 ## Where to make changes
 
 The web app starts in [src/main.tsx](src/main.tsx). It owns navigation and the in-memory draft shared across screens.

@@ -12,7 +12,7 @@ import android.widget.*;
 import java.util.*;
 
 final class FieldNotes {
-    private final Activity host;
+    private final MainActivity host;
     private final ScrollView scroll;
     private final LinearLayout lab;
     private final SharedPreferences storage;
@@ -20,7 +20,7 @@ final class FieldNotes {
     private final Runnable barcode;
     private Runnable back;
 
-    FieldNotes(Activity host, ScrollView scroll, LinearLayout lab, Runnable barcode) {
+    FieldNotes(MainActivity host, ScrollView scroll, LinearLayout lab, Runnable barcode) {
         this.host = host;
         this.scroll = scroll;
         this.lab = lab;
@@ -74,7 +74,7 @@ final class FieldNotes {
         page(root);
         show(root, previous);
         if (previous != null) {
-            action(root, "← Back", PAPER, previous);
+            action(root, host.getString(R.string.back), PAPER, previous);
             text(root, title, 34);
         }
         root.setAccessibilityPaneTitle(title);
@@ -92,19 +92,21 @@ final class FieldNotes {
         params.setMargins(inset, inset, inset, dp(root, 14));
         root.addView(hero, params);
         text(hero, "Ingredient Inspector", 20);
+        action(hero, host.getString(R.string.language) + " · " + AppLanguage.current(host),
+            PAPER, () -> AppLanguage.choose(host, host.hasPhoto()));
         ImageView art = new ImageView(host);
         art.setImageResource(R.drawable.field_kit);
         art.setAdjustViewBounds(true);
         art.setMaxHeight(dp(art, 190));
         art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         hero.addView(art, -1, -2);
-        text(root, "Check a label", 36);
-        text(root, "Look for ingredients on your watchlist in food and cosmetics.", 17);
-        action(root, "Choose an ingredient photo", INK, this::openLab);
-        action(root, "Paste or type text", PAPER, () -> editor("", this::home));
-        action(root, "Scan a barcode", PAPER, barcode);
-        action(root, "My watchlist (" + list.terms().size() + ")   ·   Edit →", TINT, () -> watchlist(this::home));
-        text(root, "Local label checks. Always verify the package.", 15);
+        text(root, host.getString(R.string.check_a_label), 36);
+        text(root, host.getString(R.string.home_intro), 17);
+        action(root, host.getString(R.string.choose_an_ingredient_photo), INK, this::openLab);
+        action(root, host.getString(R.string.paste_or_type_text), PAPER, () -> editor("", this::home));
+        action(root, host.getString(R.string.scan_a_barcode), PAPER, barcode);
+        action(root, host.getString(R.string.edit_watchlist, list.terms().size()), TINT, () -> watchlist(this::home));
+        text(root, host.getString(R.string.verify_package), 15);
     }
 
     void openLab() { show(lab, this::home); }
@@ -125,20 +127,24 @@ final class FieldNotes {
     }
 
     private void watchlist(Runnable previous) {
-        LinearLayout root = screen("My watchlist", previous);
-        text(root, "Saved only in this app. Add other spellings separately.", 17);
-        EditText entry = input(root, "Ingredient name");
+        LinearLayout root = screen(host.getString(R.string.watchlist_title), previous);
+        text(root, host.getString(R.string.watchlist_privacy), 17);
+        EditText entry = input(root, host.getString(R.string.ingredient_name));
         entry.setSingleLine();
-        action(root, "Add ingredient", INK, () -> {
+        action(root, host.getString(R.string.add_ingredient), INK, () -> {
             try {
                 list.add(entry.getText().toString());
-            } catch (IllegalArgumentException error) {
-                entry.setError(error.getMessage());
+            } catch (Watchlist.Rejected error) {
+                entry.setError(host.getString(switch (error.problem) {
+                    case INVALID -> R.string.invalid_name;
+                    case FULL -> R.string.the_list_holds_50_ingredients;
+                    case DUPLICATE -> R.string.already_on_your_list;
+                }));
                 return;
             }
             save(previous);
         });
-        for (String name : list.terms()) action(root, "Remove " + name, PAPER, () -> {
+        for (String name : list.terms()) action(root, host.getString(R.string.remove, name), PAPER, () -> {
             list.remove(name);
             save(previous);
         });
@@ -150,21 +156,21 @@ final class FieldNotes {
     }
 
     void editor(String source, Runnable previous) {
-        LinearLayout root = screen("Review the text", previous);
-        text(root, "Compare the full list with the package. Correct any missed words.", 17);
-        EditText entry = input(root, "Ingredients");
+        LinearLayout root = screen(host.getString(R.string.review_the_text), previous);
+        text(root, host.getString(R.string.review_instructions), 17);
+        EditText entry = input(root, host.getString(R.string.ingredients));
         entry.setMinLines(5);
         entry.setGravity(Gravity.TOP | Gravity.START);
         entry.setText(source);
-        action(root, "My watchlist (" + list.terms().size() + ")", TINT, () -> {
+        action(root, host.getString(R.string.watchlist_count, list.terms().size()), TINT, () -> {
             String value = entry.getText().toString();
             watchlist(() -> editor(value, previous));
         });
-        action(root, "Check ingredients", INK, () -> {
+        action(root, host.getString(R.string.check_ingredients), INK, () -> {
             String value = entry.getText().toString();
-            if (value.trim().isEmpty()) entry.setError("Enter the ingredients first.");
-            else if (value.length() > IngredientCheck.LIMIT) entry.setError("Check up to 32,000 characters at once.");
-            else if (list.terms().isEmpty()) entry.setError("Add ingredients to My watchlist first.");
+            if (value.trim().isEmpty()) entry.setError(host.getString(R.string.enter_the_ingredients_first));
+            else if (value.length() > IngredientCheck.LIMIT) entry.setError(host.getString(R.string.label_limit));
+            else if (list.terms().isEmpty()) entry.setError(host.getString(R.string.empty_watchlist));
             else {
                 results(new IngredientCheck(value, list.terms()), () -> editor(value, previous));
             }
@@ -173,8 +179,8 @@ final class FieldNotes {
 
     private void results(IngredientCheck check, Runnable previous) {
         int count = check.found.size();
-        LinearLayout root = screen(count == 0 ? "No matches" : count == 1 ? "1 match" : count + " matches", previous);
-        TextView summary = text(root, count == 0 ? "In the text you entered" : String.join(", ", check.found), 20);
+        LinearLayout root = screen(count == 0 ? host.getString(R.string.no_matches) : count == 1 ? host.getString(R.string.single_match) : host.getString(R.string.match_count, count), previous);
+        TextView summary = text(root, count == 0 ? host.getString(R.string.in_the_text_you_entered) : String.join(", ", check.found), 20);
         summary.setBackgroundColor(count == 0 ? TINT : YELLOW);
         int pad = dp(root, 16);
         summary.setPadding(pad, pad, pad, pad);
@@ -184,8 +190,8 @@ final class FieldNotes {
             evidence.setSpan(new UnderlineSpan(), range[0], range[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         text(root, evidence, 18).setTextIsSelectable(true);
-        text(root, "Check the package. OCR can miss words. No match is not proof of absence.", 17);
-        action(root, "Check another label", INK, this::home);
-        action(root, "Edit text", PAPER, previous);
+        text(root, host.getString(R.string.result_warning), 17);
+        action(root, host.getString(R.string.check_another_label), INK, this::home);
+        action(root, host.getString(R.string.edit_text), PAPER, previous);
     }
 }

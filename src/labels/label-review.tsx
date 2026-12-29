@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useRef } from "preact/hooks";
+import { t } from "../i18n";
 import { IngredientResults } from "../watchlist/ingredient-results";
 import { MAX_LABEL_LENGTH } from "../watchlist/watchlist";
 
@@ -12,11 +13,12 @@ export type ReviewProps = {
 
 export function ManualEntry(props: ReviewProps) {
 	return (
-		<section aria-label="Manual entry">
-			<h2 tabIndex={-1}>Enter ingredients</h2>
+		<section aria-label={t("Manual entry")}>
+			<h2 tabIndex={-1}>{t("Enter ingredients")}</h2>
 			<p>
-				Paste the full ingredient list or type it exactly as it appears on the
-				package.
+				{t(
+					"Paste the full ingredient list or type it exactly as it appears on the package.",
+				)}
 			</p>
 			<LabelReview {...props} />
 		</section>
@@ -38,7 +40,9 @@ export function LabelReview({
 	const tooLong = text.length > MAX_LABEL_LENGTH;
 	return (
 		<>
-			<label htmlFor="ingredient-text">Ingredient text (review and edit)</label>
+			<label htmlFor="ingredient-text">
+				{t("Ingredient text (review and edit)")}
+			</label>
 			<textarea
 				id="ingredient-text"
 				rows={8}
@@ -50,17 +54,22 @@ export function LabelReview({
 			/>
 			{tooLong && (
 				<p id="label-error" role="alert">
-					This label exceeds 32,000 characters. Check it in smaller sections. No
-					results were calculated.
+					{t(
+						"This label exceeds 32,000 characters. Check it in smaller sections. No results were calculated.",
+					)}
 				</p>
 			)}
 			{!busy && !tooLong && (
 				<>
 					<p class="checking">
-						Checking {terms.length} watchlist{" "}
-						{terms.length === 1 ? "term" : "terms"}
+						{t(
+							terms.length === 1
+								? "Checking {0} watchlist term"
+								: "Checking {0} watchlist terms",
+							terms.length,
+						)}
 						<br />
-						{terms.join(", ") || "Add ingredients in My watchlist."}
+						{terms.join(", ") || t("Add ingredients in My watchlist.")}
 					</p>
 					<button
 						type="button"
@@ -68,12 +77,12 @@ export function LabelReview({
 						disabled={!text.trim()}
 						onClick={() => inspection.current?.focus()}
 					>
-						Check ingredients
+						{t("Check ingredients")}
 					</button>
 					<section
 						id="inspection"
 						ref={inspection}
-						aria-label="Watchlist results"
+						aria-label={t("Watchlist results")}
 						tabIndex={-1}
 					>
 						<IngredientResults text={text} terms={terms} />
@@ -83,7 +92,7 @@ export function LabelReview({
 			{children}
 			{!busy && text && (
 				<button type="button" onClick={onReset}>
-					Check another label
+					{t("Check another label")}
 				</button>
 			)}
 		</>

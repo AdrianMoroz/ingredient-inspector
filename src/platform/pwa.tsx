@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { t } from "../i18n";
 import { fetchRelease, type Release } from "./app-version";
 
 type InstallPrompt = Event & {
@@ -107,8 +108,10 @@ export function PwaControls() {
 				return;
 			finishActivation(
 				event.data.reason === "other-windows"
-					? "Close other Ingredient Inspector tabs or windows, then try again."
-					: "A different release is available. Check for updates again.",
+					? t(
+							"Close other Ingredient Inspector tabs or windows, then try again.",
+						)
+					: t("A different release is available. Check for updates again."),
 			);
 		};
 		activateRef.current = () => {
@@ -121,7 +124,7 @@ export function PwaControls() {
 			const waiting = registration?.waiting;
 			if (!waiting) {
 				setUpdateMessage(
-					"The update is not ready yet. Check for updates again shortly.",
+					t("The update is not ready yet. Check for updates again shortly."),
 				);
 				void check();
 				return;
@@ -132,7 +135,9 @@ export function PwaControls() {
 			activationTimer = window.setTimeout(
 				() =>
 					finishActivation(
-						"Update could not be activated. Close all app windows and reopen.",
+						t(
+							"Update could not be activated. Close all app windows and reopen.",
+						),
 					),
 				15000,
 			);
@@ -143,7 +148,7 @@ export function PwaControls() {
 				});
 			} catch {
 				finishActivation(
-					"Update could not be activated. Check for updates again.",
+					t("Update could not be activated. Check for updates again."),
 				);
 			}
 		};
@@ -261,10 +266,10 @@ export function PwaControls() {
 			await event.prompt();
 			const choice = await event.userChoice;
 			if (choice.outcome === "accepted")
-				setMessage("Installation accepted by the browser.");
+				setMessage(t("Installation accepted by the browser."));
 		} catch {
 			setMessage(
-				"Use your browser’s installation or home-screen menu instead.",
+				t("Use your browser’s installation or home-screen menu instead."),
 			);
 		}
 	}
@@ -272,42 +277,55 @@ export function PwaControls() {
 	const newer =
 		freshness === "verified" && release !== null && release.version !== build;
 	return (
-		<aside class="pwa-controls" aria-label="App installation and offline use">
-			{!online && <p>You are offline. Online product lookup is unavailable.</p>}
-			{offlineStatus === "ready" && <p>Basic offline access ready.</p>}
-			{offlineStatus === "checking" && <p>Preparing basic offline access…</p>}
+		<aside
+			class="pwa-controls"
+			aria-label={t("App installation and offline use")}
+		>
+			{!online && (
+				<p>{t("You are offline. Online product lookup is unavailable.")}</p>
+			)}
+			{offlineStatus === "ready" && <p>{t("Basic offline access ready.")}</p>}
+			{offlineStatus === "checking" && (
+				<p>{t("Preparing basic offline access…")}</p>
+			)}
 			{build && (
 				<div>
 					<p>
-						Current build: <code title={build}>{build.slice(0, 12)}</code>
+						{t("Current build:")}{" "}
+						<code title={build}>{build.slice(0, 12)}</code>
 					</p>
 					<p role="status">
 						{!online || freshness === "unknown"
-							? "Latest version could not be verified."
+							? t("Latest version could not be verified.")
 							: freshness === "checking"
-								? "Checking for updates…"
+								? t("Checking for updates…")
 								: newer
-									? `New build available: ${release?.version.slice(0, 12)}.`
-									: "Up to date at last check."}
+									? t(
+											"New build available: {0}.",
+											release?.version.slice(0, 12),
+										)
+									: t("Up to date at last check.")}
 					</p>
 					{newer && controlled && !update && (
 						<p>
-							Preparing update. If this persists, close all app windows and
-							reopen.
+							{t(
+								"Preparing update. If this persists, close all app windows and reopen.",
+							)}
 						</p>
 					)}
 					{newer && (update || !controlled) && online && (
 						<>
 							<p>
-								Finish your scan or edits first. Updating reloads the app; your
-								saved watchlist is kept.
+								{t(
+									"Finish your scan or edits first. Updating reloads the app; your saved watchlist is kept.",
+								)}
 							</p>
 							<button
 								type="button"
 								disabled={updating}
 								onClick={() => activateRef.current()}
 							>
-								{updating ? "Updating…" : "Update now"}
+								{updating ? t("Updating…") : t("Update now")}
 							</button>
 						</>
 					)}
@@ -316,45 +334,44 @@ export function PwaControls() {
 						disabled={!online || freshness === "checking" || updating}
 						onClick={() => checkRef.current()}
 					>
-						Check for updates
+						{t("Check for updates")}
 					</button>
 					{updateMessage && <p role="status">{updateMessage}</p>}
 				</div>
 			)}
 			{update && !newer && (
 				<p>
-					An app update is waiting. Check for updates or close all app windows
-					and reopen when convenient.
+					{t(
+						"An app update is waiting. Check for updates or close all app windows and reopen when convenient.",
+					)}
 				</p>
 			)}
 			{prompt && !installed && (
 				<button type="button" onClick={install}>
-					Install app
+					{t("Install app")}
 				</button>
 			)}
 			{message && <p aria-live="polite">{message}</p>}
 			<details>
-				<summary>Install and use offline</summary>
+				<summary>{t("Install and use offline")}</summary>
 				{!installed && (
 					<p>
-						Installation is optional. In a regular browser, use its Install app
-						or Add to Home Screen option if available. On iOS, look in Safari’s
-						Share menu. In-app browsers may not offer this.
+						{t(
+							"Installation is optional. In a regular browser, use its Install app or Add to Home Screen option if available. On iOS, look in Safari’s Share menu. In-app browsers may not offer this.",
+						)}
 					</p>
 				)}
 				{offlineStatus === "unavailable" && (
 					<p>
-						Offline preparation is unavailable in this browser or development
-						build. Continue online, or open the production site in a regular
-						browser.
+						{t(
+							"Offline preparation is unavailable in this browser or development build. Continue online, or open the production site in a regular browser.",
+						)}
 					</p>
 				)}
 				<p>
-					Manual ingredient inspection and the locally saved watchlist can work
-					offline after the app has prepared its basic files. Use barcode
-					scanning and each OCR language online first to download their larger
-					files; the browser may clear cached files later. Product database
-					lookups always need internet access.
+					{t(
+						"Manual ingredient inspection and the locally saved watchlist can work offline after the app has prepared its basic files. Use barcode scanning and each OCR language online first to download their larger files; the browser may clear cached files later. Product database lookups always need internet access.",
+					)}
 				</p>
 			</details>
 		</aside>

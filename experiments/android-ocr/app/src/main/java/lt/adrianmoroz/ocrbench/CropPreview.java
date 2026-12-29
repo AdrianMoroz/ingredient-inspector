@@ -18,7 +18,7 @@ final class CropPreview extends View {
     CropPreview(Context context, Runnable changed) {
         super(context);
         this.changed = changed;
-        setContentDescription("Ingredient photo. Drag a rectangle around the entire ingredient list, or use whole photo.");
+        setContentDescription(context.getString(R.string.photo_description));
     }
 
     void setPhoto(Bitmap bitmap) {
