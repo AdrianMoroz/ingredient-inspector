@@ -20,7 +20,7 @@ int main(int argc, char **argv) {
     char *end = NULL;
     long parent = argc == 2 ? strtol(argv[1], &end, 10) : -1;
     if (parent <= 1 || !end || *end || getppid() != parent ||
-        prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parent) {
+        prctl(PR_SET_PDEATHSIG, (unsigned long)SIGKILL, 0UL, 0UL, 0UL) != 0 || getppid() != parent) {
         puts("Parent process guard failed");
         return 1;
     }
