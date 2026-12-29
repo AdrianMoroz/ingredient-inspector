@@ -1,0 +1,45 @@
+package lt.adrianmoroz.ocrbench;
+
+import java.util.List;
+
+public final class GlmProfileTest {
+    private static void check(boolean ok) {
+        if (!ok) throw new AssertionError("GLM profile regression");
+    }
+    private static void reject(String t, String bt, String seconds, String batch, String flash) {
+        try {
+            new GlmProfile(t, bt, seconds, batch, flash);
+            throw new AssertionError("Unsafe profile accepted");
+        } catch (IllegalArgumentException expected) {}
+    }
+    public static void main(String[] args) {
+        GlmProfile standard = new GlmProfile("4", "4", "180", "Default", "auto");
+        List<String> options = standard.options();
+        check(options.containsAll(List.of("4096", "1024", "-ngl", "0", "--no-mmproj-offload")));
+        check(!options.contains("-b") && !options.contains("-ub"));
+        check(!standard.timedOut(179999) && standard.timedOut(180000));
+        GlmProfile tuned = new GlmProfile("8", "6", "900", "256", "off");
+        options = tuned.options();
+        check(options.get(options.indexOf("-t") + 1).equals("8"));
+        check(options.get(options.indexOf("-tb") + 1).equals("6"));
+        check(options.get(options.indexOf("-b") + 1).equals("256"));
+        check(options.get(options.indexOf("-ub") + 1).equals("256"));
+        check(!tuned.timedOut(899999) && tuned.timedOut(900000));
+        reject("99", "4", "180", "Default", "auto");
+        reject("4", "0", "180", "Default", "auto");
+        reject("4", "4", "0", "Default", "auto");
+        reject("4", "4", "180", "4096", "auto");
+        reject("4", "4", "180", "Default", "bad");
+        GlmProfile.NativeProgress p = new GlmProfile.NativeProgress();
+        p.parse("OCR_LAB load 20 0\nOCR_LAB media 120 0\nOCR_LAB prefill 180 0\n"
+            + "OCR_LAB vision 200 0\nOCR_LAB generate 450 0\nOCR_LAB first_token 500 1\n"
+            + "unexpected log Geraniol /a/private/path\nOCR_LAB tokens 600 16\n"
+            + "OCR_LAB done 650 20\nOCR_LAB tokens 700 9999\n");
+        check(p.loadMs == 20 && p.firstTokenMs == 500 && p.tokens == 20 && p.doneMs == 650);
+        check(p.report().contains("100.00") && !p.report().contains("Geraniol") && !p.report().contains("/a/private/path"));
+        p = new GlmProfile.NativeProgress();
+        p.parse("OCR_LAB generate 100 0\nOCR_LAB truncated 400 1024\n");
+        check(p.doneMs == -1 && p.tokens == 1024 && p.stage.contains("limit"));
+        System.out.println("GLM profile and marker regression tests passed.");
+    }
+}
