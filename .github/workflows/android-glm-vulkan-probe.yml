@@ -27,6 +27,12 @@ jobs:
           ref: 3c13a6e30951f860e91391cc898ed1407daa3c73
           path: .llama-upstream
           persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: KhronosGroup/Vulkan-Headers
+          ref: b32b336a4e540ca06c830c48deee337b6f5bca20 # Vulkan 1.4.372 headers
+          path: .vulkan-headers
+          persist-credentials: false
       - name: Prepare pinned Android toolchain
         run: |
           set -euo pipefail
@@ -35,13 +41,17 @@ jobs:
             sdkmanager 'ndk;29.0.14206865'
           fi
           sysroot="$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
-          test -f "$sysroot/usr/include/vulkan/vulkan.h"
+          headers="$GITHUB_WORKSPACE/.vulkan-headers/include"
+          test -f "$headers/vulkan/vulkan.h"
+          test -f "$headers/vulkan/vulkan.hpp"
+          echo "PROBE_VULKAN_HEADERS=$headers" >> "$GITHUB_ENV"
+          git -C .vulkan-headers rev-parse HEAD
           test -f "$sysroot/usr/lib/aarch64-linux-android/29/libvulkan.so"
           echo "PROBE_NDK=$ndk" >> "$GITHUB_ENV"
           echo "PROBE_SYSROOT=$sysroot" >> "$GITHUB_ENV"
           cmake --version
           ninja --version
-          grep -m 1 '^#define VK_HEADER_VERSION ' "$sysroot/usr/include/vulkan/vulkan_core.h"
+          grep -m 1 '^#define VK_HEADER_VERSION ' "$headers/vulkan/vulkan_core.h"
       - name: Record pinned shader compiler sources
         run: |
           set -euo pipefail
@@ -60,7 +70,7 @@ jobs:
             -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
             -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=OFF \
             -DGGML_VULKAN=ON -DGGML_VULKAN_SHADERC_SHARED=OFF \
-            -DVulkan_INCLUDE_DIR="$PROBE_SYSROOT/usr/include" \
+            -DVulkan_INCLUDE_DIR="$PROBE_VULKAN_HEADERS" \
             -DVulkan_LIBRARY="$PROBE_SYSROOT/usr/lib/aarch64-linux-android/29/libvulkan.so"
       - name: Compile upstream worker (not an APK)
         run: |
