@@ -33,16 +33,16 @@ Phase 1: technical feasibility prototype. Live camera barcode, on-device OCR and
 
 The web app starts in [src/main.tsx](src/main.tsx). It owns navigation and the in-memory draft shared across screens.
 
-| Directory | Responsibility |
-| --- | --- |
-| [src/barcode](src/barcode) | Camera lifecycle, decoding worker, GTIN validation and barcode handoff |
-| [src/labels](src/labels) | Photo preparation, cropping, OCR workers and the editor shared with manual entry |
-| [src/watchlist](src/watchlist) | Browser storage, term validation, matching and highlighted evidence |
-| [src/lookup](src/lookup) | Optional product providers and the user-initiated lookup screen |
-| [src/platform](src/platform) | Browser capabilities, offline installation and release updates |
-| [scripts](scripts) | Build-time asset preparation, service worker and local preview |
-| [tests](tests) and [e2e](e2e) | Unit tests and Playwright browser flows |
-| [experiments/android-ocr](experiments/android-ocr) | Native Android app and its own tests, storage and build tooling |
+| Directory                                          | Responsibility                                                                   |
+| -------------------------------------------------- | -------------------------------------------------------------------------------- |
+| [src/barcode](src/barcode)                         | Camera lifecycle, decoding worker, GTIN validation and barcode handoff           |
+| [src/labels](src/labels)                           | Photo preparation, cropping, OCR workers and the editor shared with manual entry |
+| [src/watchlist](src/watchlist)                     | Browser storage, term validation, matching and highlighted evidence              |
+| [src/lookup](src/lookup)                           | Optional product providers and the user-initiated lookup screen                  |
+| [src/platform](src/platform)                       | Browser capabilities, offline installation and release updates                   |
+| [scripts](scripts)                                 | Build-time asset preparation, service worker and local preview                   |
+| [tests](tests) and [e2e](e2e)                      | Unit tests and Playwright browser flows                                          |
+| [experiments/android-ocr](experiments/android-ocr) | Native Android app and its own tests, storage and build tooling                  |
 
 The web and Android apps keep separate watchlists. When changing matching rules, check both implementations against the same examples. For labels over 32,000 characters, ask the user to check smaller sections before displaying results.
 
