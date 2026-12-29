@@ -21,10 +21,22 @@ jobs:
       - name: Prepare Android SDK and shader compiler
         run: |
           set -euo pipefail
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;29.0.14206865'
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends glslang-tools spirv-tools
-          dpkg-query -W glslang-tools spirv-tools
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          if [[ ! -d "$ANDROID_HOME/platforms/android-35" || ! -d "$ANDROID_HOME/build-tools/35.0.0" || ! -d "$ANDROID_HOME/ndk/29.0.14206865" ]]; then
+            manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$manager" ]]; then
+              manager="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -print | sort -V | tail -n 1)"
+            fi
+            test -x "$manager"
+            "$manager" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;29.0.14206865'
+          fi
+          if ! command -v glslangValidator || ! command -v spirv-val; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends glslang-tools spirv-tools
+          fi
+          glslangValidator --version
+          spirv-val --version
       - name: Test, build and inspect standalone unsigned APK
         run: bash experiments/android-vulkan-probe/build.sh "$RUNNER_TEMP/vulkan-device-probe"
       - name: Upload unsigned review candidate and diagnostics
