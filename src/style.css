@@ -287,3 +287,13 @@ progress {
 .list-link span:last-child {
 	flex-shrink: 1;
 }
+
+.possible-matches {
+	border: 2px solid #a76a14;
+	border-radius: 16px;
+	padding: 0 16px;
+	background: #fff0d5;
+}
+.possible-matches li {
+	margin-block: 0.6rem;
+}
