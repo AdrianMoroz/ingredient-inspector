@@ -48,12 +48,7 @@ function distance(a: string[], b: string[], limit: number): number {
 				current[j - 1] + 1,
 				previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
 			);
-			if (
-				i > 1 &&
-				j > 1 &&
-				a[i - 1] === b[j - 2] &&
-				a[i - 2] === b[j - 1]
-			)
+			if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
 				cost = Math.min(cost, older[j - 2] + 1);
 			current[j] = Math.min(outside, cost);
 		}
