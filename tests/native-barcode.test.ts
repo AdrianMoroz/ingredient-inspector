@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createNativeDecoder } from "../src/native-barcode";
+import { createNativeDecoder } from "../src/barcode/native-barcode";
 
 describe("optional browser-native barcode detector", () => {
 	it("returns null when the browser does not support native retail scanning", async () => {

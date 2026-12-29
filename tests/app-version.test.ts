@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchRelease, parseRelease } from "../src/app-version";
+import { fetchRelease, parseRelease } from "../src/platform/app-version";
 
 const release = { version: "a".repeat(24), commit: "b".repeat(40) };
 

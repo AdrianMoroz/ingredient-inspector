@@ -59,7 +59,7 @@ jobs:
           echo "d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab  $RUNNER_TEMP/gradle.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-8.9/bin" >> "$GITHUB_PATH"
-      - name: Host import regression tests
+      - name: Host regression tests
         working-directory: experiments/android-ocr
         run: |
           set -euo pipefail
@@ -68,6 +68,8 @@ jobs:
           java -cp "$tmp" lt.adrianmoroz.ocrbench.ModelFilesTest
           javac -d "$tmp" app/src/main/java/lt/adrianmoroz/ocrbench/GlmProfile.java tests/GlmProfileTest.java
           java -cp "$tmp" lt.adrianmoroz.ocrbench.GlmProfileTest
+          javac -d "$tmp" app/src/main/java/lt/adrianmoroz/ocrbench/{IngredientCheck,Watchlist}.java tests/IngredientCheckTest.java
+          java -cp "$tmp" lt.adrianmoroz.ocrbench.IngredientCheckTest
           python3 tests/test_apk_inspection.py
           python3 tests/test_signing_candidate.py
       - name: Compile the native OCR worker

@@ -1,10 +1,10 @@
 package lt.adrianmoroz.ocrbench;
 
+import static lt.adrianmoroz.ocrbench.InspectorStyle.*;
+
 import android.app.Activity;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
 import android.graphics.Typeface;
-import android.graphics.drawable.*;
 import android.text.*;
 import android.text.style.*;
 import android.view.*;
@@ -12,15 +12,13 @@ import android.widget.*;
 import java.util.*;
 
 final class FieldNotes {
-    static final int INK = 0xff191934, PAPER = 0xfffffcf5, TINT = 0xffdcd4ff, YELLOW = 0xffffe683;
     private final Activity host;
     private final ScrollView scroll;
     private final LinearLayout lab;
     private final SharedPreferences storage;
-    private final SortedSet<String> terms = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+    private final Watchlist list;
     private final Runnable barcode;
     private Runnable back;
-
 
     FieldNotes(Activity host, ScrollView scroll, LinearLayout lab, Runnable barcode) {
         this.host = host;
@@ -28,45 +26,8 @@ final class FieldNotes {
         this.lab = lab;
         this.barcode = barcode;
         storage = host.getSharedPreferences("watchlist", Activity.MODE_PRIVATE);
-        terms.addAll(storage.getStringSet("terms", Collections.emptySet()));
+        list = new Watchlist(storage.getStringSet("terms", Collections.emptySet()));
         home();
-    }
-
-    static int dp(View v, int size) {
-        return Math.round(v.getResources().getDisplayMetrics().density * size);
-    }
-
-    static void page(LinearLayout layout) {
-        int pad = dp(layout, 24);
-        layout.setPadding(pad, pad, pad, pad);
-        layout.setBackgroundColor(PAPER);
-    }
-
-    private static GradientDrawable shape(View v, int color, int edge) {
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(v, 16));
-        g.setColor(color);
-        g.setStroke(dp(v, 2), edge);
-        return g;
-    }
-
-    static void style(Button b, int color) {
-        b.setAllCaps(false);
-        b.setTextSize(17);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        int pad = dp(b, 12);
-        b.setPadding(pad, pad, pad, pad);
-        b.setMinHeight(dp(b, 58));
-        int[][] states = {{-android.R.attr.state_enabled}, {}};
-        b.setTextColor(new ColorStateList(states, new int[]{0xff58576c, color == INK ? PAPER : INK}));
-        StateListDrawable bg = new StateListDrawable();
-        bg.addState(states[0], shape(b, 0xffedebf5, 0xffb3afc1));
-        bg.addState(new int[]{android.R.attr.state_focused}, shape(b, color, 0xff7854ff));
-        bg.addState(states[1], shape(b, color, color == TINT ? TINT : INK));
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x447854ff), bg, null));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = pad;
-        b.setLayoutParams(params);
     }
 
     private Button action(LinearLayout parent, String name, int color, Runnable task) {
@@ -142,7 +103,7 @@ final class FieldNotes {
         action(root, "Choose an ingredient photo", INK, this::openLab);
         action(root, "Paste or type text", PAPER, () -> editor("", this::home));
         action(root, "Scan a barcode", PAPER, barcode);
-        action(root, "My watchlist (" + terms.size() + ")   ·   Edit →", TINT, () -> watchlist(this::home));
+        action(root, "My watchlist (" + list.terms().size() + ")   ·   Edit →", TINT, () -> watchlist(this::home));
         text(root, "Local label checks. Always verify the package.", 15);
     }
 
@@ -169,21 +130,22 @@ final class FieldNotes {
         EditText entry = input(root, "Ingredient name");
         entry.setSingleLine();
         action(root, "Add ingredient", INK, () -> {
-            String name = IngredientCheck.normalize(entry.getText().toString());
-            if (name.length() > 100 || !name.matches(".*[\\p{L}\\p{N}].*") || name.matches(".*[\\p{Cc}\\p{Cf}].*"))
-                entry.setError("Enter an ingredient name (1–100 characters).");
-            else if (terms.size() >= 50) entry.setError("The list holds 50 ingredients.");
-            else if (!terms.add(name)) entry.setError("Already on your list.");
-            else save(previous);
+            try {
+                list.add(entry.getText().toString());
+            } catch (IllegalArgumentException error) {
+                entry.setError(error.getMessage());
+                return;
+            }
+            save(previous);
         });
-        for (String name : terms) action(root, "Remove " + name, PAPER, () -> {
-            terms.remove(name);
+        for (String name : list.terms()) action(root, "Remove " + name, PAPER, () -> {
+            list.remove(name);
             save(previous);
         });
     }
 
     private void save(Runnable previous) {
-        storage.edit().putStringSet("terms", new HashSet<>(terms)).apply();
+        storage.edit().putStringSet("terms", new HashSet<>(list.terms())).apply();
         watchlist(previous);
     }
 
@@ -194,7 +156,7 @@ final class FieldNotes {
         entry.setMinLines(5);
         entry.setGravity(Gravity.TOP | Gravity.START);
         entry.setText(source);
-        action(root, "My watchlist (" + terms.size() + ")", TINT, () -> {
+        action(root, "My watchlist (" + list.terms().size() + ")", TINT, () -> {
             String value = entry.getText().toString();
             watchlist(() -> editor(value, previous));
         });
@@ -202,9 +164,9 @@ final class FieldNotes {
             String value = entry.getText().toString();
             if (value.trim().isEmpty()) entry.setError("Enter the ingredients first.");
             else if (value.length() > IngredientCheck.LIMIT) entry.setError("Check up to 32,000 characters at once.");
-            else if (terms.isEmpty()) entry.setError("Add ingredients to My watchlist first.");
+            else if (list.terms().isEmpty()) entry.setError("Add ingredients to My watchlist first.");
             else {
-                results(new IngredientCheck(value, terms), () -> editor(value, previous));
+                results(new IngredientCheck(value, list.terms()), () -> editor(value, previous));
             }
         });
     }

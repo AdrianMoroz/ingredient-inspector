@@ -105,3 +105,21 @@ test("mobile home loads the local illustration and supports keyboard review", as
 	await page.getByRole("button", { name: "Paste or type text" }).click();
 	await expect(page.locator("textarea")).toHaveValue("");
 });
+
+test("oversized labels stay editable and never show a partial verdict", async ({
+	page,
+}) => {
+	await page.goto("/");
+	await page.getByRole("button", { name: "My watchlist (0)" }).click();
+	await page.getByLabel("Ingredient name").fill("Geraniol");
+	await page.getByRole("button", { name: "Add ingredient" }).click();
+	await page.getByRole("button", { name: "Paste or type text" }).click();
+	const input = page.getByLabel("Ingredient text (review and edit)");
+	const longLabel = `${"Aqua, ".repeat(5400)}Geraniol`;
+	await input.fill(longLabel);
+	await expect(input).toHaveValue(longLabel);
+	await expect(page.getByRole("alert")).toContainText("32,000");
+	await expect(page.locator("#inspection")).toHaveCount(0);
+	await input.fill("Aqua, Geraniol");
+	await expect(page.locator("mark")).toHaveText("Geraniol");
+});

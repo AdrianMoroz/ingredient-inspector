@@ -7,7 +7,7 @@ import {
 	isSupportedImage,
 	MAX_IMAGE_BYTES,
 	ocrDimensions,
-} from "../src/ocr-image";
+} from "../src/labels/ocr-image";
 
 describe("OCR image limits", () => {
 	it("accepts supported, nonempty image files", () => {

@@ -10,3 +10,5 @@ test-results/
 /public/ocr/
 
 .wrangler/
+
+__pycache__/

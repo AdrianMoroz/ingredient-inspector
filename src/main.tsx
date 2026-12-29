@@ -1,43 +1,25 @@
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { expandUpce, isValidGtin } from "./barcode";
-import { parseBarcodeHandoff } from "./barcode-handoff";
-import { BrowserHelp } from "./browser-help";
-import { browserSupport, likelyInAppBrowser } from "./browser-support";
-import { CameraScanner } from "./camera-scanner";
+import { BarcodeForm } from "./barcode/barcode-form";
+import { parseBarcodeHandoff } from "./barcode/barcode-handoff";
+import { CameraScanner } from "./barcode/camera-scanner";
 import kit from "./field-kit.svg?no-inline";
-import { LabelOcr } from "./label-ocr";
-import type { Provider } from "./product-lookup";
-import { ProductLookupPanel } from "./product-lookup-panel";
-import { PwaControls } from "./pwa";
-import {
-	readWatchlist,
-	WATCHLIST_KEY,
-	type Watchlist,
-	writeWatchlist,
-} from "./watchlist";
-import { WatchlistPanel } from "./watchlist-panel";
+import { LabelOcr } from "./labels/label-ocr";
+import { ManualEntry } from "./labels/label-review";
+import type { Provider } from "./lookup/product-lookup";
+import { ProductLookupPanel } from "./lookup/product-lookup-panel";
+import { BrowserHelp } from "./platform/browser-help";
+import { browserSupport, likelyInAppBrowser } from "./platform/browser-support";
+import { PwaControls } from "./platform/pwa";
+import { useWatchlist } from "./watchlist/use-watchlist";
+import { WatchlistPanel } from "./watchlist/watchlist-panel";
 import "./style.css";
 
 function App() {
 	const [mode, setMode] = useState<
 		"home" | "barcode" | "label" | "manual" | "watchlist"
 	>("home");
-	const [watchlist, setWatchlist] = useState(() =>
-		readWatchlist(() => window.localStorage),
-	);
-	useEffect(() => {
-		const sync = (event: StorageEvent) => {
-			if (event.key === WATCHLIST_KEY || event.key === null)
-				setWatchlist(readWatchlist(() => window.localStorage));
-		};
-		window.addEventListener("storage", sync);
-		return () => window.removeEventListener("storage", sync);
-	}, []);
-	function updateWatchlist(terms: Watchlist) {
-		const saved = writeWatchlist(() => window.localStorage, terms);
-		setWatchlist({ terms, status: saved ? "ok" : "unavailable" });
-	}
+	const { watchlist, updateWatchlist } = useWatchlist();
 	const [support] = useState(browserSupport);
 	const [likelyEmbedded] = useState(() =>
 		likelyInAppBrowser(navigator.userAgent),
@@ -76,6 +58,15 @@ function App() {
 		window.scrollTo(0, 0);
 	}, [mode]);
 	const terms = watchlist.terms;
+	const review = {
+		terms,
+		text: labelText,
+		setText: setLabelText,
+		onReset: () => {
+			setLabelText("");
+			setMode("home");
+		},
+	};
 	return (
 		<main class={mode === "home" ? "home" : "tool"}>
 			{mode === "home" ? (
@@ -148,23 +139,18 @@ function App() {
 					</p>
 				)
 			)}
-			{mode === "home" ? null : mode === "label" || mode === "manual" ? (
+			{mode === "manual" && <ManualEntry {...review} />}
+			{mode === "label" && (
 				<LabelOcr
-					key={mode}
-					manual={mode === "manual"}
-					onReset={() => {
-						setLabelText("");
-						setMode("home");
-					}}
-					terms={watchlist.terms}
+					{...review}
 					available={support.ocr}
 					onBrowserIssue={() => setBrowserIssue(true)}
-					text={labelText}
-					setText={setLabelText}
 				/>
-			) : mode === "watchlist" ? (
+			)}
+			{mode === "watchlist" && (
 				<WatchlistPanel watchlist={watchlist} onChange={updateWatchlist} />
-			) : (
+			)}
+			{mode === "barcode" && (
 				<>
 					<CameraScanner
 						available={support.camera}
@@ -177,58 +163,12 @@ function App() {
 							);
 						}}
 					/>
-					<form
-						onSubmit={(event) => {
-							event.preventDefault();
-							setResult(
-								isValidGtin(barcode.trim())
-									? "Valid GTIN check digit. No product lookup performed."
-									: "Invalid GTIN format or check digit.",
-							);
-						}}
-					>
-						<label htmlFor="barcode">Retail barcode (GTIN)</label>
-						<input
-							id="barcode"
-							inputMode="numeric"
-							autoComplete="off"
-							maxLength={14}
-							value={barcode}
-							onInput={(event) => {
-								setBarcode(event.currentTarget.value);
-								setResult(null);
-							}}
-						/>
-						<button type="submit">Validate barcode</button>
-						<button
-							type="button"
-							disabled={!/^[0-9]{8}$/.test(barcode.trim())}
-							onClick={() => {
-								const expanded = expandUpce(barcode.trim());
-								if (expanded) {
-									setBarcode(expanded);
-									setResult(
-										"UPC-E expanded to UPC-A. No product lookup performed.",
-									);
-								} else setResult("Invalid UPC-E number or check digit.");
-							}}
-						>
-							Expand UPC-E (if printed as UPC-E)
-						</button>
-						<button
-							type="button"
-							disabled={!barcode}
-							onClick={() => {
-								setBarcode("");
-								setResult(null);
-							}}
-						>
-							Clear barcode
-						</button>
-					</form>
-					<p role="status" aria-label="Barcode result">
-						{result}
-					</p>
+					<BarcodeForm
+						barcode={barcode}
+						setBarcode={setBarcode}
+						result={result}
+						setResult={setResult}
+					/>
 					<ProductLookupPanel
 						key={`${barcode.trim()}-${provider}`}
 						barcode={barcode.trim()}

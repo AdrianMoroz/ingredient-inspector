@@ -3,7 +3,7 @@ import {
 	distinctMatches,
 	nativeRetailMatch,
 	retailMatch,
-} from "../src/scan-matches";
+} from "../src/barcode/scan-matches";
 
 describe("retail barcode candidates", () => {
 	it("expands UPC-E before checking and deduplicating the GTIN", () => {

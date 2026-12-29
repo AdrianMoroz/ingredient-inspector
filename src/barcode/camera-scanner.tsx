@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { isSupportedImage, prepareImage } from "./ocr-image";
+import { isSupportedImage, prepareImage } from "../labels/ocr-image";
 import type { DecoderReply, ScanMatch } from "./scanner-protocol";
 
 type Phase = "idle" | "starting" | "scanning" | "photo";

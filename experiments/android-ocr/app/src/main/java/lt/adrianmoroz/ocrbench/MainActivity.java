@@ -90,8 +90,8 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        FieldNotes.page(layout);
-        scroll.setBackgroundColor(FieldNotes.PAPER);
+        InspectorStyle.page(layout);
+        scroll.setBackgroundColor(InspectorStyle.PAPER);
         scroll.addView(layout);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
             scroll.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
@@ -115,9 +115,9 @@ public class MainActivity extends Activity {
             (MlEngine.available() ? "Google ML Kit may collect metrics; test in airplane mode." : "Offline edition; no Google ML Kit."));
         status = label(layout, "Select an ingredient photograph.");
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        FieldNotes.style(button(layout, "Select photo", () -> pick(PHOTO, "image/*")), FieldNotes.INK);
+        InspectorStyle.style(button(layout, "Select photo", () -> pick(PHOTO, "image/*")), InspectorStyle.INK);
         review = button(layout, "Review text and check ingredients", () -> notes.editor(completed, notes::openLab));
-        FieldNotes.style(review, FieldNotes.TINT);
+        InspectorStyle.style(review, InspectorStyle.TINT);
         setReading("");
         button(layout, "Clear photo and results", () -> clearPhoto());
         cropStatus = label(layout, "Whole photo selected. Drag a box for either OCR engine; include the final ingredient line.");
@@ -177,7 +177,7 @@ public class MainActivity extends Activity {
             startActivityForResult(i, EXPORT);
         });
         cancel = new Button(this);
-        FieldNotes.style(cancel, FieldNotes.PAPER);
+        InspectorStyle.style(cancel, InspectorStyle.PAPER);
         cancel.setText("Cancel current task");
         cancel.setEnabled(false);
         cancel.setOnClickListener(v -> requestCancel());
@@ -237,12 +237,12 @@ public class MainActivity extends Activity {
     private static String choice(Spinner spinner) { return spinner.getSelectedItem().toString(); }
     private TextView label(LinearLayout l, String text) {
         TextView t = new TextView(this);
-        t.setTextColor(FieldNotes.INK); t.setText(text); t.setTextSize(17); t.setPadding(0, 12, 0, 12); l.addView(t);
+        t.setTextColor(InspectorStyle.INK); t.setText(text); t.setTextSize(17); t.setPadding(0, 12, 0, 12); l.addView(t);
         return t;
     }
     private Button button(LinearLayout l, String text, Runnable task) {
         Button b = new Button(this); b.setText(text); b.setOnClickListener(v -> task.run());
-        FieldNotes.style(b, FieldNotes.PAPER); l.addView(b); actions.add(b); return b;
+        InspectorStyle.style(b, InspectorStyle.PAPER); l.addView(b); actions.add(b); return b;
     }
     private void refresh() {
         models.setText("Model file: " + (model.isFile() ? "imported" : "missing") +
