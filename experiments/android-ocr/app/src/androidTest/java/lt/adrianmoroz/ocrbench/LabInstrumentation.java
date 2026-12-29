@@ -39,13 +39,15 @@ public class LabInstrumentation extends Instrumentation {
             MainActivity lab = (MainActivity) activity;
             java.util.concurrent.FutureTask<Boolean> controls = new java.util.concurrent.FutureTask<>(() -> {
                 java.lang.reflect.Field threads = MainActivity.class.getDeclaredField("glmThreads");
+                java.lang.reflect.Field vision = MainActivity.class.getDeclaredField("glmVisionThreads");
                 java.lang.reflect.Field timeout = MainActivity.class.getDeclaredField("glmTimeout");
                 java.lang.reflect.Field cropStatus = MainActivity.class.getDeclaredField("cropStatus");
                 java.lang.reflect.Field export = MainActivity.class.getDeclaredField("exportDiagnostics");
-                for (java.lang.reflect.Field f : new java.lang.reflect.Field[]{threads, timeout, cropStatus, export}) f.setAccessible(true);
+                for (java.lang.reflect.Field f : new java.lang.reflect.Field[]{threads, vision, timeout, cropStatus, export}) f.setAccessible(true);
                 android.widget.Spinner t = (android.widget.Spinner) threads.get(lab);
                 android.widget.Spinner seconds = (android.widget.Spinner) timeout.get(lab);
-                return t.getSelectedItem().equals("4") && seconds.getSelectedItem().equals("180")
+                return t.getSelectedItem().equals("4") && ((android.widget.Spinner) vision.get(lab)).getSelectedItem().equals("4")
+                    && seconds.getSelectedItem().equals("180")
                     && ((android.widget.TextView) cropStatus.get(lab)).getVisibility() == android.view.View.VISIBLE
                     && !((android.widget.Button) export.get(lab)).isEnabled();
             });
@@ -80,8 +82,12 @@ public class LabInstrumentation extends Instrumentation {
             if (!exe.canExecute()) throw new AssertionError("Native executable unavailable");
             ProcessBuilder pb = new ProcessBuilder(exe.getAbsolutePath(), "--ocr-lab-probe");
             pb.environment().put("OCR_LAB_PARENT_PID", Integer.toString(android.os.Process.myPid()));
+            pb.environment().put("OCR_LAB_VISION_THREADS", "8");
             child = pb.start();
             if (!child.waitFor(15, TimeUnit.SECONDS) || child.exitValue() != 0) throw new AssertionError("Native probe failed");
+            pb.environment().put("OCR_LAB_VISION_THREADS", "99");
+            child = pb.start();
+            if (!child.waitFor(15, TimeUnit.SECONDS) || child.exitValue() != 2) throw new AssertionError("Invalid native vision thread count accepted");
             result.putString("stream", "\nLAB_SMOKE_PASS\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
