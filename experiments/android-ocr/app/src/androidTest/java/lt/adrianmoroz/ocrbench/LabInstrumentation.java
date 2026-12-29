@@ -35,6 +35,22 @@ public class LabInstrumentation extends Instrumentation {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity = startActivitySync(intent);
             waitForIdleSync();
+            // Both flavors expose the same CPU profile controls and crop selection.
+            MainActivity lab = (MainActivity) activity;
+            java.util.concurrent.FutureTask<Boolean> controls = new java.util.concurrent.FutureTask<>(() -> {
+                java.lang.reflect.Field threads = MainActivity.class.getDeclaredField("glmThreads");
+                java.lang.reflect.Field timeout = MainActivity.class.getDeclaredField("glmTimeout");
+                java.lang.reflect.Field cropStatus = MainActivity.class.getDeclaredField("cropStatus");
+                java.lang.reflect.Field export = MainActivity.class.getDeclaredField("exportDiagnostics");
+                for (java.lang.reflect.Field f : new java.lang.reflect.Field[]{threads, timeout, cropStatus, export}) f.setAccessible(true);
+                android.widget.Spinner t = (android.widget.Spinner) threads.get(lab);
+                android.widget.Spinner seconds = (android.widget.Spinner) timeout.get(lab);
+                return t.getSelectedItem().equals("4") && seconds.getSelectedItem().equals("180")
+                    && ((android.widget.TextView) cropStatus.get(lab)).getVisibility() == android.view.View.VISIBLE
+                    && !((android.widget.Button) export.get(lab)).isEnabled();
+            });
+            runOnMainSync(controls);
+            if (!controls.get()) throw new AssertionError("GLM controls or default safety settings invalid");
             // Run geometry and preprocessing checks in both the offline and benchmark builds.
             int[] size = ImageLimits.size(8000, 6000, 4096, 8_000_000);
             if ((long) size[0] * size[1] > 8_000_000 || size[0] > 4096 || size[1] > 4096)
