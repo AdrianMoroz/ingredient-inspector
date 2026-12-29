@@ -103,7 +103,8 @@
     <string name="compare_ml">"Compare ML Kit (high detail + contrast + sharpen)"</string>
     <string name="comparing_ml">"Comparing original and enhanced image…"</string>
     <string name="glm_lab">"GLM performance lab (experimental, CPU only; unchanged Q8 model)"</string>
-    <string name="generation_vision_threads">"Generation / vision threads"</string>
+    <string name="generation_threads">"Generation threads"</string>
+    <string name="vision_threads">"Vision encoder threads"</string>
     <string name="prompt_batch_threads">"Prompt batch threads"</string>
     <string name="native_timeout">"Native inference timeout (seconds)"</string>
     <string name="batch_microbatch_tokens">"Batch / microbatch tokens"</string>

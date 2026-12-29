@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final List<Button> actions = new ArrayList<>();
     private TextView status, models, mlResult, glmResult, glmDiagnostics;
-    private Spinner glmThreads, glmBatchThreads, glmTimeout, glmBatch, glmFlash;
+    private Spinner glmThreads, glmVisionThreads, glmBatchThreads, glmTimeout, glmBatch, glmFlash;
     private Button exportDiagnostics;
     private String lastDiagnostics = "";
     private CropPreview preview;
@@ -189,14 +189,15 @@ public class MainActivity extends Activity {
             });
         }
         label(layout, getString(R.string.glm_lab));
-        glmThreads = setting(layout, getString(R.string.generation_vision_threads), GlmProfile.THREADS, 1);
+        glmThreads = setting(layout, getString(R.string.generation_threads), GlmProfile.THREADS, 1);
+        glmVisionThreads = setting(layout, getString(R.string.vision_threads), GlmProfile.THREADS, 1);
         glmBatchThreads = setting(layout, getString(R.string.prompt_batch_threads), GlmProfile.THREADS, 1);
         glmTimeout = setting(layout, getString(R.string.native_timeout), GlmProfile.TIMEOUTS, 0);
         glmBatch = setting(layout, getString(R.string.batch_microbatch_tokens), GlmProfile.BATCHES, 0);
         glmFlash = setting(layout, getString(R.string.flash_attention_experimental), GlmProfile.FLASH, 0);
         label(layout, getString(R.string.lab_warning));
         glm = button(layout, getString(R.string.run_glm), () -> {
-            GlmProfile profile = new GlmProfile(choice(glmThreads), choice(glmBatchThreads),
+            GlmProfile profile = new GlmProfile(choice(glmThreads), choice(glmVisionThreads), choice(glmBatchThreads),
                 choice(glmTimeout), choice(glmBatch), choice(glmFlash));
             setReading("");
             glmResult.setText(getString(R.string.glm_ocr_running));
@@ -288,7 +289,7 @@ public class MainActivity extends Activity {
         if (ml != null) ml.setEnabled(!busy && bitmap != null);
         if (mlDetail != null) mlDetail.setEnabled(!busy && bitmap != null);
         preview.setEnabled(!busy && bitmap != null);
-        for (Spinner setting : new Spinner[]{glmThreads, glmBatchThreads, glmTimeout, glmBatch, glmFlash})
+        for (Spinner setting : new Spinner[]{glmThreads, glmVisionThreads, glmBatchThreads, glmTimeout, glmBatch, glmFlash})
             setting.setEnabled(!busy);
         exportDiagnostics.setEnabled(!busy && !lastDiagnostics.isEmpty());
         resetCrop.setEnabled(!busy && selectedCrop != null);
@@ -408,17 +409,6 @@ public class MainActivity extends Activity {
             }
         });
     }
-    private void guardResources(boolean initial) throws IOException {
-        ActivityManager am = getSystemService(ActivityManager.class);
-        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
-        am.getMemoryInfo(info);
-        long minimum = (initial ? 4096L : 1024L) * MIB;
-        if (info.lowMemory || info.availMem < minimum) throw new IOException(getString(R.string.glm_low_memory));
-        PowerManager pm = getSystemService(PowerManager.class);
-        if (pm.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE)
-            throw new IOException(getString(R.string.thermal_stop));
-        if (cancelled) throw new InterruptedIOException(getString(R.string.cancelled));
-    }
     private boolean canUseDetail() {
         ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
         getSystemService(ActivityManager.class).getMemoryInfo(info);
@@ -531,12 +521,31 @@ public class MainActivity extends Activity {
         long lastUpdate = -1000, preflightMs = -1, hashMs = -1, nativeStarted = -1, nativeMs = -1;
         long minMemory = Long.MAX_VALUE;
         int maxThermal = -1;
+        GlmProfile.ResourceSnapshot firstSnapshot;
+        String stopSnapshot = "not triggered";
         GlmRun(GlmProfile profile) { this.profile = profile; }
-        void sample() {
+        GlmProfile.ResourceSnapshot sample() {
             ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
             getSystemService(ActivityManager.class).getMemoryInfo(info);
+            int thermal = getSystemService(PowerManager.class).getCurrentThermalStatus();
+            GlmProfile.ResourceSnapshot snapshot = new GlmProfile.ResourceSnapshot(
+                info.availMem, info.totalMem, info.threshold, info.lowMemory, thermal);
+            if (firstSnapshot == null) firstSnapshot = snapshot;
             minMemory = Math.min(minMemory, info.availMem / MIB);
-            maxThermal = Math.max(maxThermal, getSystemService(PowerManager.class).getCurrentThermalStatus());
+            maxThermal = Math.max(maxThermal, thermal);
+            return snapshot;
+        }
+        void guard(boolean initial) throws IOException {
+            GlmProfile.ResourceSnapshot snapshot = sample();
+            if (snapshot.stopsForMemory(initial)) {
+                stopSnapshot = "memory; " + snapshot.report(initial) + "; phase=" + phase;
+                throw new IOException(getString(R.string.glm_low_memory));
+            }
+            if (snapshot.thermal >= PowerManager.THERMAL_STATUS_MODERATE) {
+                stopSnapshot = "thermal; " + snapshot.report(initial) + "; phase=" + phase;
+                throw new IOException(getString(R.string.thermal_stop));
+            }
+            if (cancelled) throw new InterruptedIOException(getString(R.string.cancelled));
         }
         void tick(String raw) {
             long now = SystemClock.elapsedRealtime();
@@ -561,7 +570,9 @@ public class MainActivity extends Activity {
                 + "\npreflight / image prep ms=" + preflightMs + "\nhash verification ms=" + hashMs
                 + "\nnative process ms=" + (nativeStarted < 0 ? -1 : nativeMs >= 0 ? nativeMs : SystemClock.elapsedRealtime() - nativeStarted)
                 + "\nminimum available system memory MiB=" + (minMemory == Long.MAX_VALUE ? -1 : minMemory)
-                + "\nmaximum Android thermal status=" + maxThermal + "\n" + nativeProgress.report();
+                + "\nmaximum Android thermal status=" + maxThermal
+                + "\ninitial resource snapshot=" + (firstSnapshot == null ? "not sampled" : firstSnapshot.report(true))
+                + "\nresource stop snapshot=" + stopSnapshot + "\n" + nativeProgress.report();
         }
     }
 
@@ -573,14 +584,14 @@ public class MainActivity extends Activity {
         boolean complete = false;
         Process process = null;
         try {
-            guardResources(true);
+            run.guard(true);
             run.tick("");
             long hashStart = SystemClock.elapsedRealtime();
             if (!MODEL_HASH.equals(ModelFiles.hash(model, () -> { run.tick(""); return cancelled; }, MODEL_MAX)) ||
                 !VISION_HASH.equals(ModelFiles.hash(projector, () -> { run.tick(""); return cancelled; }, VISION_MAX)))
                 throw new IOException(getString(R.string.model_integrity_failed));
             run.hashMs = SystemClock.elapsedRealtime() - hashStart;
-            guardResources(true);
+            run.guard(true);
             long prepStart = SystemClock.elapsedRealtime();
             run.phase = "Preparing input image";
             run.tick("");
@@ -611,7 +622,7 @@ public class MainActivity extends Activity {
                 }
             }
             run.preflightMs = SystemClock.elapsedRealtime() - prepStart;
-            guardResources(true);
+            run.guard(true);
             ModelFiles.requireSpace(session, 4 * MIB);
             File exe = new File(getApplicationInfo().nativeLibraryDir, "libocrcli.so");
             if (!exe.canExecute()) throw new IOException("Native benchmark executable unavailable");
@@ -621,6 +632,7 @@ public class MainActivity extends Activity {
             command.addAll(profile.options());
             ProcessBuilder pb = new ProcessBuilder(command);
             pb.environment().put("OCR_LAB_PARENT_PID", Integer.toString(android.os.Process.myPid()));
+            pb.environment().put("OCR_LAB_VISION_THREADS", Integer.toString(profile.visionThreads));
             pb.redirectOutput(out); pb.redirectError(err);
             run.phase = "Starting native worker";
             run.nativeStarted = SystemClock.elapsedRealtime();
@@ -628,7 +640,7 @@ public class MainActivity extends Activity {
             child = process;
             process.getOutputStream().close();
             while (!process.waitFor(250, TimeUnit.MILLISECONDS)) {
-                guardResources(false);
+                run.guard(false);
                 if (out.length() > OUTPUT_MAX || err.length() > OUTPUT_MAX)
                     throw new IOException("Native output exceeded safety limit");
                 if (profile.timedOut(SystemClock.elapsedRealtime() - run.nativeStarted))
@@ -640,16 +652,18 @@ public class MainActivity extends Activity {
                 }
             }
             if (cancelled) throw new InterruptedIOException(getString(R.string.cancelled));
-            guardResources(false);
+            run.guard(false);
             if (profile.timedOut(SystemClock.elapsedRealtime() - run.nativeStarted))
                 throw new IOException("Native inference timeout (" + profile.timeoutSeconds + "s)");
             run.nativeProgress.parse(readOutput(err));
             raw = readOutput(out);
             int code = process.exitValue();
-            complete = code == 0 && !raw.trim().isEmpty() && run.nativeProgress.doneMs >= 0;
+            complete = code == 0 && !raw.trim().isEmpty() && run.nativeProgress.doneMs >= 0
+                && run.nativeProgress.effectiveVisionThreads == profile.visionThreads;
             outcome = complete ? "Completed" : code != 0
                 ? "Native exit " + code + " (" + run.nativeProgress.stage + ")"
-                : "Empty or incomplete native result";
+                : run.nativeProgress.effectiveVisionThreads != profile.visionThreads
+                    ? "Native vision thread setting not confirmed" : "Empty or incomplete native result";
         } catch (IOException e) {
             outcome = cancelled ? cancelReason : e.getMessage();
         } catch (InterruptedException e) {

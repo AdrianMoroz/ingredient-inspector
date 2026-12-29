@@ -103,7 +103,8 @@
     <string name="compare_ml">"Palyginti ML Kit (detalumas, kontrastas ir ryškumas)"</string>
     <string name="comparing_ml">"Lyginamas pradinis ir pagerintas vaizdas…"</string>
     <string name="glm_lab">"GLM našumo bandymai (eksperimentiniai, tik CPU, nepakeistas Q8 modelis)"</string>
-    <string name="generation_vision_threads">"Generavimo ir vaizdo gijos"</string>
+    <string name="generation_threads">"Generavimo gijos"</string>
+    <string name="vision_threads">"Vaizdo kodavimo gijos"</string>
     <string name="prompt_batch_threads">"Užklausos paketo gijos"</string>
     <string name="native_timeout">"Skaičiavimo laiko riba (sekundėmis)"</string>
     <string name="batch_microbatch_tokens">"Paketo ir mikropaketo žetonai"</string>

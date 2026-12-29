@@ -32,7 +32,7 @@ Review the original package even when there are no matches.
 
 Both flavors include the experimental local barcode scanner and optional browser
 handoff; see [native barcode workflow](../../docs/native-barcode.md). Version
-0.5-experiment adds GLM performance controls and diagnostics while retaining the same
+0.6-experiment adds independent vision threads and precise resource-stop diagnostics while retaining the same
 application IDs as before.
 
 ## Safeguards
@@ -90,7 +90,7 @@ application IDs as before.
 
 The CPU worker stays cold and re-verifies both Q8 files every run. No model,
 prompt, context capacity, output cap, or safety threshold is reduced. Select a
-photo (and optionally a crop), then set generation/vision threads and prompt
+photo (and optionally a crop), then set generation, vision encoder and prompt
 batch threads independently (2/4/6/8), optional batch and microbatch size
 (Default/128/256/512/1024), Flash Attention (auto/off/on; forced modes are
 experimental), and native timeout (180/300/600/900 seconds). The default is
@@ -100,18 +100,25 @@ CPU and vision GPU offload are explicitly disabled.
 Native progress markers report load, image processing, vision encoding, media
 decode, generation, first-token latency and emitted token counts. The UI shows
 a live partial transcription about once a second; it is incomplete until the
-worker exits successfully with a nonempty result and completion marker.
+worker exits successfully with a nonempty result, completion marker and confirmed
+native vision thread count.
 Timeouts, cancellations, resource stops, nonzero exits and output truncation
 remain incomplete. Diagnostics contain metadata only (no image, OCR output,
 or raw native logs) and can be saved explicitly to a user-selected document.
 The Android local-provider request is a hint, not a guarantee about that
 provider's behavior. Native logs and cropped PNG are deleted after the job.
 A longer timeout does not bypass foreground cancellation, thermal or memory
-checks.
+checks. The report includes the first memory snapshot and the exact snapshot
+that triggered the watchdog (available and required memory, OS low-memory flag,
+OS threshold, total system memory and thermal status). Thresholds are unchanged:
+4 GiB preflight, 1 GiB during native inference, or Android low-memory flag;
+moderate thermal status also stops the job.
 
 For a reproducible device benchmark, use the same physical label and photo,
 crop, model and prompt for all comparisons. Run default settings, then vary
-one control at a time (threads first, then batch and Flash Attention). Repeat
+one control at a time (threads first, then batch and Flash Attention). For example,
+compare 4 generation / 4 vision / 4 batch against 4 generation / 8 vision / 4 batch
+with default batch size and auto Flash Attention, using the same crop. Repeat
 at least three times with cool hardware. Record total and native elapsed time,
 first-token latency, tokens/s, minimum available memory, peak thermal status
 and completion reason. Compare the transcription against verified label text,
