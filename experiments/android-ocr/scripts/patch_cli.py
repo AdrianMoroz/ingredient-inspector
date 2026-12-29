@@ -8,19 +8,37 @@ needle = 'LOG("%s", common_token_to_piece(ctx.lctx, token_id).c_str());'
 start = source.index("static int generate_response(")
 end = source.index("// feed an audio file", start)
 section = source[start:end]
+section = section.replace("    llama_tokens generated_tokens;", '    ocr_mark("generate", 0);\n    int ocr_emitted = 0;\n    llama_tokens generated_tokens;', 1)
 assert section.count(needle) == 1, "Upstream generator changed"
 section = section.replace(needle, """const auto piece = common_token_to_piece(ctx.lctx, token_id);
         if (fwrite(piece.data(), 1, piece.size(), stdout) != piece.size()) {
             return 1;
-        }""")
+        }
+        ++ocr_emitted;
+        if (ocr_emitted == 1) ocr_mark("first_token", ocr_emitted);
+        if (ocr_emitted % 16 == 0) ocr_mark("tokens", ocr_emitted);""")
 needle = "    std::string generated_text = common_detokenize(ctx.lctx, generated_tokens);"
 assert section.count(needle) == 1
-section = section.replace(needle, """    // A truncated reading must not be reported as a successful benchmark.
+section = section.replace(needle, """    ocr_mark("tokens", ocr_emitted);
+    // A truncated reading must not be reported as a successful benchmark.
     if (g_is_interrupted || generated_tokens.size() >= (size_t)n_predict) {
+        ocr_mark(g_is_interrupted ? "interrupted" : "truncated", ocr_emitted);
         return 1;
     }
+    ocr_mark("done", ocr_emitted);
 """ + needle)
 source = source[:start] + section + source[end:]
+# Mark only fixed stage names and monotonic timings; never write prompt/image contents.
+for anchor, mark in [
+    ("    mtmd_cli_context ctx(params);", "load"),
+    ("        for (const auto & image : params.image) {", "media"),
+    ("        if (eval_message(ctx, msg)) {", "prefill"),
+    ("                res = mtmd_batch_encode(mbatch.get());", "vision"),
+    ("            res = mtmd_helper_decode_batch_chunk(ctx.ctx_vision.get(),", "decode"),
+]:
+    assert source.count(anchor) == 1, f"Upstream stage anchor changed: {mark}"
+    indent = anchor[:len(anchor) - len(anchor.lstrip())]
+    source = source.replace(anchor, indent + f'ocr_mark("{mark}", 0);\n' + anchor)
 main = "int main(int argc, char ** argv) {"
 assert source.count(main) == 1, "Upstream main changed"
 source = source.replace(main, main + """
@@ -34,7 +52,16 @@ source = source.replace(main, main + """
     if (argc == 2 && std::strcmp(argv[1], "--ocr-lab-probe") == 0) return 0;
 #endif
 """)
-path.write_text("""#include <cstdio>
+path.write_text("""#include <chrono>
+#include <cstdio>
+static const auto ocr_started = std::chrono::steady_clock::now();
+static void ocr_mark(const char * stage, int tokens) {
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - ocr_started).count();
+    std::fprintf(stderr, "OCR_LAB %s %lld %d\\n", stage, static_cast<long long>(ms), tokens);
+    std::fflush(stderr);
+}
+
 #include <cstdlib>
 #include <cstring>
 #ifdef __ANDROID__
