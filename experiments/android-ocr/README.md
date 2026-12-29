@@ -23,7 +23,7 @@ not an allergy safety tool. Install only a reviewed, locally signed test candida
 
 Both flavors include the experimental local barcode scanner and optional browser
 handoff; see [native barcode workflow](../../docs/native-barcode.md). Version
-0.4-experiment combines the barcode and OCR quality experiments with the same
+0.5-experiment adds GLM performance controls and diagnostics while retaining the same
 application IDs as before.
 
 ## Safeguards
@@ -31,14 +31,14 @@ application IDs as before.
 - One job at a time; model import capped, free-space preflight and 512 MiB
   free-space reserve, SHA-256 verified before atomic replacement and before
   native inference. Failed import preserves the prior model.
-- Bound source image dimensions and pixels; the benchmark keeps an in-memory
+- Bound source image dimensions and pixels; both flavors keep an in-memory
   high-detail image (up to 4096 pixels on the longest edge and 8 megapixels,
   only with sufficient memory). The fast reading and GLM PNG remain capped at
   2048 pixels. The photo is decoded once; no persistent URI grant or extra
   image cache. PNG replacement is transactional; replacing/clearing a photo
   clears both results.
-- Native subprocess with fixed arguments, no shell, four CPU threads, 4096
-  context, 1024 output-token cap, 180-second inference timeout, bounded output
+- Native subprocess with allowlisted arguments, no shell, default four CPU threads, 4096
+  context, 1024 output-token cap, default 180-second inference timeout (configurable to 900 seconds), bounded output
   files and failure/empty/truncation reporting. The patched native worker
   checks its parent PID and requests a parent-death signal.
 - GLM requires at least 4 GiB available memory before loading, monitors memory
@@ -59,8 +59,9 @@ application IDs as before.
 ## ML Kit quality experiment (benchmark flavor only)
 
 - Optionally drag a rectangle around the entire ingredient list, including its
-  final line. Use whole photo to reset. The crop affects ML Kit only; GLM uses
-  the whole 2048px photo. Crop changes invalidate the old ML Kit result.
+  final line. Use whole photo to reset. The crop affects both engines; changing it
+  invalidates old results. GLM uses at most 2048px on the longest edge, cropping
+  the retained high-detail source before downscaling when available.
 - **Fast** reads the 2048px baseline (or its selected crop). **High detail**
   reads the larger retained image (or its crop); if memory is insufficient at
   selection time, this is the same resolution as fast mode.
@@ -75,6 +76,47 @@ application IDs as before.
   Neither improved speed nor accuracy is guaranteed until tested on actual
   devices. Use the packaging as ground truth, never treat a missing match as
   evidence of absence.
+
+## GLM performance lab (both flavors)
+
+The CPU worker stays cold and re-verifies both Q8 files every run. No model,
+prompt, context capacity, output cap, or safety threshold is reduced. Select a
+photo (and optionally a crop), then set generation/vision threads and prompt
+batch threads independently (2/4/6/8), optional batch and microbatch size
+(Default/128/256/512/1024), Flash Attention (auto/off/on; forced modes are
+experimental), and native timeout (180/300/600/900 seconds). The default is
+four threads for each, upstream batch default, Flash Attention auto, 180 seconds.
+CPU and vision GPU offload are explicitly disabled.
+
+Native progress markers report load, image processing, vision encoding, media
+decode, generation, first-token latency and emitted token counts. The UI shows
+a live partial transcription about once a second; it is incomplete until the
+worker exits successfully with a nonempty result and completion marker.
+Timeouts, cancellations, resource stops, nonzero exits and output truncation
+remain incomplete. Diagnostics contain metadata only (no image, OCR output,
+or raw native logs) and can be saved explicitly to a user-selected document.
+The Android local-provider request is a hint, not a guarantee about that
+provider's behavior. Native logs and cropped PNG are deleted after the job.
+A longer timeout does not bypass foreground cancellation, thermal or memory
+checks.
+
+For a reproducible device benchmark, use the same physical label and photo,
+crop, model and prompt for all comparisons. Run default settings, then vary
+one control at a time (threads first, then batch and Flash Attention). Repeat
+at least three times with cool hardware. Record total and native elapsed time,
+first-token latency, tokens/s, minimum available memory, peak thermal status
+and completion reason. Compare the transcription against verified label text,
+including exact expected and absent ingredient terms; measure character/word
+error rates and missed or spurious watchlist matches. Never treat a partial
+reading or no match as proof of absence. Crop changes are a separate comparison
+because they change the image supplied to the model.
+
+Vulkan/OpenCL/ARM instruction-specific builds and a persistent model worker are
+follow-up experiments, not enabled in this candidate. GPU backends require
+device/driver, ABI, ELF and memory/thermal review and accuracy comparisons with
+the same Q8 files; warm workers require a bounded foreground lifetime and safe
+model integrity handling. Do not infer a speedup or equivalent accuracy before
+the device benchmark.
 
 ## Review and release gate
 
@@ -103,11 +145,11 @@ It downloads the two public model files on the runner, verifies the pinned
 SHA-256 hashes, installs the benchmark debug flavor in an 8 GiB x86_64 emulator,
 disables guest Wi-Fi and mobile data, and streams the weights into the app's
 private directory. The app still re-verifies the files before every GLM job.
-No production permissions, memory guards, timeout, or model output limits
-are changed. The harness injects two synthetic bitmaps, then uses the actual
+No production permissions, memory guards, default timeout, or model output limits
+are relaxed. The harness injects two synthetic bitmaps, then uses the actual
 activity's ML Kit and GLM buttons, checks expected and absent terms, observes
 native cancellation and output cleanup, and confirms a post-cancel run.
-It also checks expected and absent terms in all three cropped ML Kit modes
+It also checks expected and absent terms in GLM and all three cropped ML Kit modes
 using a synthetic label with distractor text below the crop.
 It records wall time, sampled available system memory, app PSS and native
 process RSS when observable. Fixture injection bypasses the photo picker and
