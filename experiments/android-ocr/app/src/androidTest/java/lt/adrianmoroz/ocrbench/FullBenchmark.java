@@ -193,8 +193,16 @@ final class FullBenchmark {
                 + (SystemClock.elapsedRealtime() - start) + "\n" + status + "\n" + output);
             ok &= pass;
         }
-        ok &= recognize("glm", "cropped", expected, absent)
-            && text("glmDiagnostics").contains("2000 x 370, selected crop");
+        // Change only the vision thread count; the native worker must report the applied setting.
+        main(() -> { ((android.widget.Spinner) get("glmVisionThreads")).setSelection(0); return null; });
+        try {
+            ok &= recognize("glm", "cropped", expected, absent)
+                && text("glmDiagnostics").contains("2000 x 370, selected crop")
+                && text("glmDiagnostics").contains("effective vision threads=2")
+                && text("glmDiagnostics").contains("resource stop snapshot=not triggered");
+        } finally {
+            main(() -> { ((android.widget.Spinner) get("glmVisionThreads")).setSelection(1); return null; });
+        }
         // Re-select the unmodified fixture for the existing GLM cancellation checks.
         return ok;
     }
