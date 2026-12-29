@@ -3,8 +3,7 @@ export default {
 	"Watchlist: {0} · Similar text: {1}": "Ieškoma: {0} · Panašus tekstas: {1}",
 	"Similar spelling only, not a confirmed match. Compare with the packaging.":
 		"Tik panaši rašyba, ne patvirtintas atitikmuo. Palyginkite su pakuote.",
-	"No exact watchlist matches detected.":
-		"Tikslių sąrašo atitikmenų nerasta.",
+	"No exact watchlist matches detected.": "Tikslių sąrašo atitikmenų nerasta.",
 	"Barcode received from a link. No product lookup performed.":
 		"Kodas gautas iš nuorodos. Prekės neieškota.",
 	"Check a label": "Patikrinkite etiketę",
