@@ -446,7 +446,7 @@ export function CameraScanner({
 
 	return (
 		<section aria-label="Camera barcode scanner">
-			<h2>Scan barcode</h2>
+			<h2 tabIndex={-1}>Scan barcode</h2>
 			<p>
 				Camera frames are processed locally. No photos or video are uploaded.
 			</p>

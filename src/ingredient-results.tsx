@@ -11,13 +11,24 @@ export function IngredientResults({
 	const result = useMemo(() => inspectIngredients(text, terms), [text, terms]);
 	const hasText = result.text.trim().length > 0;
 	return (
-		<div>
-			<h3>Watchlist results</h3>
+		<div class="results">
+			<h3>
+				{hasText && terms.length
+					? result.found.length === 0
+						? "No matches"
+						: result.found.length === 1
+							? "1 match"
+							: `${result.found.length} matches`
+					: "Watchlist results"}
+			</h3>
 			{!hasText ? (
 				<p>Insufficient information — no ingredient text to inspect.</p>
 			) : (
 				<>
-					<p aria-live="polite">
+					<p
+						class={result.found.length ? "hit" : "checking"}
+						aria-live="polite"
+					>
 						{terms.length === 0
 							? "Add ingredients to your watchlist to check this text."
 							: result.found.length
@@ -30,7 +41,7 @@ export function IngredientResults({
 							characters were checked.
 						</p>
 					)}
-					<details open={result.found.length > 0}>
+					<details open>
 						<summary>Text evidence</summary>
 						<p class="text-evidence">
 							{result.spans.map((span, index) => (
@@ -48,6 +59,8 @@ export function IngredientResults({
 				</>
 			)}
 			<p>
+				<strong>Check the package</strong>
+				<br />
 				Text matching only. Labels, OCR and aliases may be incomplete or
 				incorrect. No match is not proof of absence. Always check the current
 				packaging.

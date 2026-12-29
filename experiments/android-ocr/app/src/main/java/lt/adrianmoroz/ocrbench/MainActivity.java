@@ -36,7 +36,20 @@ public class MainActivity extends Activity {
     private Button exportDiagnostics;
     private String lastDiagnostics = "";
     private CropPreview preview;
-    private Button resetCrop;
+    private Button resetCrop, review;
+    private FieldNotes notes;
+    private String completed = "";
+
+    @Override public void onBackPressed() {
+        if (busy) { requestCancel(); return; }
+        if (notes == null || !notes.back()) super.onBackPressed();
+    }
+
+    private void setReading(String value) {
+        completed = value;
+        review.setVisibility(value.trim().isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+    }
+
     private TextView cropStatus;
     private Button cancel, ml, mlDetail, mlCompare, glm;
     private Bitmap bitmap;
@@ -77,7 +90,8 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(24, 24, 24, 24);
+        FieldNotes.page(layout);
+        scroll.setBackgroundColor(FieldNotes.PAPER);
         scroll.addView(layout);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
             scroll.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
@@ -85,25 +99,33 @@ public class MainActivity extends Activity {
             return insets;
         });
         setContentView(scroll);
-        TextView title = label(layout, "Ingredient OCR Lab");
-        title.setTextSize(25);
-        button(layout, "Barcode scanner", () -> {
+        notes = new FieldNotes(this, scroll, layout, () -> {
             if (MlEngine.isProcessing()) {
-                status.setText("Previous ML Kit operation is still stopping; try again shortly.");
+                Toast.makeText(this, "ML Kit is still stopping. Try again shortly.", Toast.LENGTH_SHORT).show();
                 return;
             }
             startActivity(new Intent(this, BarcodeActivity.class));
         });
+        button(layout, "← Home", () -> notes.home());
+        TextView title = label(layout, "Frame the list");
+        title.setTextSize(34);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setAccessibilityHeading(true);
         label(layout, "Research only. No allergy safety verdict. " +
             (MlEngine.available() ? "Google ML Kit may collect metrics; test in airplane mode." : "Offline edition; no Google ML Kit."));
         status = label(layout, "Select an ingredient photograph.");
-        button(layout, "Select photo", () -> pick(PHOTO, "image/*"));
+        status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        FieldNotes.style(button(layout, "Select photo", () -> pick(PHOTO, "image/*")), FieldNotes.INK);
+        review = button(layout, "Review text and check ingredients", () -> notes.editor(completed, notes::openLab));
+        FieldNotes.style(review, FieldNotes.TINT);
+        setReading("");
         button(layout, "Clear photo and results", () -> clearPhoto());
         cropStatus = label(layout, "Whole photo selected. Drag a box for either OCR engine; include the final ingredient line.");
         preview = new CropPreview(this, this::cropChanged);
         layout.addView(preview, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, (int) (300 * getResources().getDisplayMetrics().density)));
         resetCrop = button(layout, "Use whole photo", () -> preview.resetCrop());
+        label(layout, "Ingredient OCR Lab").setTextSize(23);
         models = label(layout, "");
         button(layout, "Import GLM-OCR Q8 model", () -> pick(MODEL, "*/*"));
         button(layout, "Import GLM-OCR Q8 vision file", () -> pick(VISION, "*/*"));
@@ -114,14 +136,17 @@ public class MainActivity extends Activity {
         });
         if (MlEngine.available()) {
             ml = button(layout, "Run Google ML Kit (fast)", () -> {
+                setReading("");
                 mlResult.setText("ML Kit: running");
                 start("Running ML Kit…", this::runMl);
             });
             mlDetail = button(layout, "Run ML Kit (high detail)", () -> {
+                setReading("");
                 mlResult.setText("ML Kit: running");
                 start("Reading high-detail image…", () -> runMl(true, false));
             });
             mlCompare = button(layout, "Compare ML Kit (high detail + contrast + sharpen)", () -> {
+                setReading("");
                 mlResult.setText("ML Kit: running");
                 start("Comparing original and enhanced image…", this::runMlComparison);
             });
@@ -136,6 +161,7 @@ public class MainActivity extends Activity {
         glm = button(layout, "Run GLM-OCR Q8 (selected region or whole photo)", () -> {
             GlmProfile profile = new GlmProfile(choice(glmThreads), choice(glmBatchThreads),
                 choice(glmTimeout), choice(glmBatch), choice(glmFlash));
+            setReading("");
             glmResult.setText("GLM-OCR: running");
             lastDiagnostics = "";
             glmDiagnostics.setText("Starting benchmark…");
@@ -151,6 +177,7 @@ public class MainActivity extends Activity {
             startActivityForResult(i, EXPORT);
         });
         cancel = new Button(this);
+        FieldNotes.style(cancel, FieldNotes.PAPER);
         cancel.setText("Cancel current task");
         cancel.setEnabled(false);
         cancel.setOnClickListener(v -> requestCancel());
@@ -170,6 +197,7 @@ public class MainActivity extends Activity {
         dir.delete();
     }
     private void clearPhoto() {
+        setReading("");
         preview.setPhoto(null);
         bitmap = null;
         detailBitmap = null;
@@ -184,6 +212,7 @@ public class MainActivity extends Activity {
         refresh();
     }
     private void cropChanged() {
+        setReading("");
         selectedCrop = preview.crop();
         cropStatus.setText(selectedCrop == null ? "Whole photo selected." :
             "Crop selected for both engines. Ensure the entire ingredient list is included.");
@@ -208,12 +237,12 @@ public class MainActivity extends Activity {
     private static String choice(Spinner spinner) { return spinner.getSelectedItem().toString(); }
     private TextView label(LinearLayout l, String text) {
         TextView t = new TextView(this);
-        t.setText(text); t.setTextSize(16); t.setPadding(0, 12, 0, 12); l.addView(t);
+        t.setTextColor(FieldNotes.INK); t.setText(text); t.setTextSize(17); t.setPadding(0, 12, 0, 12); l.addView(t);
         return t;
     }
     private Button button(LinearLayout l, String text, Runnable task) {
         Button b = new Button(this); b.setText(text); b.setOnClickListener(v -> task.run());
-        l.addView(b); actions.add(b); return b;
+        FieldNotes.style(b, FieldNotes.PAPER); l.addView(b); actions.add(b); return b;
     }
     private void refresh() {
         models.setText("Model file: " + (model.isFile() ? "imported" : "missing") +
@@ -400,7 +429,8 @@ public class MainActivity extends Activity {
                     if (cancelled) return;
                     mlResult.setText("ML Kit — " + totalMs
                         + " ms total (" + ms + " ms OCR, " + input + ")\n\n" + raw);
-                    status.setText("ML Kit completed.");
+                    setReading(raw);
+                    status.setText("ML Kit completed. Review the text above.");
                 });
                 return;
             }
@@ -611,6 +641,7 @@ public class MainActivity extends Activity {
             final String reading = raw;
             final String report = run.report(result);
             ui(() -> {
+                if (ok && !cancelled) setReading(reading);
                 lastDiagnostics = report;
                 glmDiagnostics.setText(report);
                 glmResult.setText("GLM-OCR Q8 — " + (ok ? "COMPLETE (verify label)" : "INCOMPLETE / FAILED: " + result)

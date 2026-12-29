@@ -16,6 +16,7 @@ test("embedded browser hint does not disable features and shares a clean link", 
 		});
 	});
 	await page.goto("/?fbclid=tracking#private");
+	await page.getByRole("button", { name: "Scan a barcode" }).click();
 	await expect(
 		page.getByText("You may be viewing this page inside another app.", {
 			exact: false,
@@ -40,6 +41,7 @@ test("missing camera API leaves manual barcode entry and OCR enabled", async ({
 		Object.defineProperty(navigator, "mediaDevices", { value: undefined }),
 	);
 	await page.goto("/");
+	await page.getByRole("button", { name: "Scan a barcode" }).click();
 	await expect(
 		page.getByRole("button", { name: "Start camera" }),
 	).toBeDisabled();
@@ -53,7 +55,7 @@ test("missing camera API leaves manual barcode entry and OCR enabled", async ({
 	await expect(
 		page.getByRole("status", { name: "Barcode result" }),
 	).toContainText("Valid GTIN");
-	await page.getByRole("button", { name: "Label OCR" }).click();
+	await page.getByRole("button", { name: "Photograph ingredients" }).click();
 	await expect(page.getByLabel("Choose a label image")).toBeEnabled();
 });
 
@@ -66,13 +68,14 @@ test("missing worker support leaves text inspection available with no asset down
 		Object.defineProperty(window, "Worker", { value: undefined }),
 	);
 	await page.goto("/");
+	await page.getByRole("button", { name: "Scan a barcode" }).click();
 	await expect(
 		page.getByRole("button", { name: "Start camera" }),
 	).toBeDisabled();
-	await page.getByRole("button", { name: "Watchlist (0)" }).click();
+	await page.getByRole("button", { name: "My watchlist (0)" }).click();
 	await page.getByLabel("Ingredient name").fill("Geraniol");
 	await page.getByRole("button", { name: "Add ingredient" }).click();
-	await page.getByRole("button", { name: "Label OCR" }).click();
+	await page.getByRole("button", { name: "Photograph ingredients" }).click();
 	await expect(page.getByLabel("Choose a label image")).toBeDisabled();
 	await expect(
 		page.getByText("Photo recognition is unavailable in this browser.", {
@@ -104,6 +107,7 @@ test("shows handoff help after real permission failure even without a Messenger 
 		}),
 	);
 	await page.goto("/");
+	await page.getByRole("button", { name: "Scan a barcode" }).click();
 	await expect(page.getByLabel("Page link")).not.toBeVisible();
 	await page.getByRole("button", { name: "Start camera" }).click();
 	await expect(

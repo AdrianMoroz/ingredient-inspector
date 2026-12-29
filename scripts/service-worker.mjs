@@ -34,6 +34,7 @@ export function runServiceWorker(scope, config) {
 		if (url.endsWith(".css")) return mime === "text/css";
 		if (url.endsWith(".wasm")) return mime === "application/wasm";
 		if (url.endsWith(".png")) return mime === "image/png";
+		if (url.endsWith(".svg")) return mime === "image/svg+xml";
 		if (url.endsWith(".webmanifest"))
 			return (
 				mime === "application/manifest+json" || mime === "application/json"

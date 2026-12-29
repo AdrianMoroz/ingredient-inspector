@@ -16,7 +16,7 @@ for (const mode of ["standard", "fallback", "paddle"] as const) {
 		const requests: string[] = [];
 		page.context().on("request", (request) => requests.push(request.url()));
 		await page.goto("/");
-		await page.getByRole("button", { name: "Label OCR" }).click();
+		await page.getByRole("button", { name: "Photograph ingredients" }).click();
 		if (paddle) await page.getByLabel("OCR engine").selectOption("paddle");
 		expect(
 			requests.some(
@@ -100,7 +100,7 @@ test("supports manual editing and rejects unsupported image types", async ({
 	page,
 }) => {
 	await page.goto("/");
-	await page.getByRole("button", { name: "Label OCR" }).click();
+	await page.getByRole("button", { name: "Photograph ingredients" }).click();
 	const text = page.getByLabel("Ingredient text (review and edit)");
 	await text.fill("Aqua, Parfum");
 	await page.evaluate(() => {
@@ -126,7 +126,7 @@ test("selects only the ingredients on a dark low-contrast package before OCR", a
 	const requests: string[] = [];
 	page.context().on("request", (request) => requests.push(request.url()));
 	await page.goto("/");
-	await page.getByRole("button", { name: "Label OCR" }).click();
+	await page.getByRole("button", { name: "Photograph ingredients" }).click();
 	await page.evaluate(async () => {
 		const canvas = document.createElement("canvas");
 		canvas.width = 1200;

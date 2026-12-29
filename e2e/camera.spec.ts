@@ -60,6 +60,7 @@ test("decodes a synthetic camera barcode, releases its track and stays same-orig
 		});
 	}, bits);
 	await page.goto("/");
+	await page.getByRole("button", { name: "Scan a barcode" }).click();
 	expect(
 		requests.some(
 			(url) => url.includes(".wasm") || url.includes("decoder.worker"),
@@ -98,6 +99,7 @@ test("handles permission denial and leaves manual entry available", async ({
 		});
 	});
 	await page.goto("/");
+	await page.getByRole("button", { name: "Scan a barcode" }).click();
 	await page.getByRole("button", { name: "Start camera" }).click();
 	await expect(
 		page.getByText("Camera permission denied. Use manual barcode entry."),
@@ -126,6 +128,7 @@ test("stops a late-arriving camera stream after cancellation", async ({
 		});
 	});
 	await page.goto("/");
+	await page.getByRole("button", { name: "Scan a barcode" }).click();
 	await page.getByRole("button", { name: "Start camera" }).click();
 	await page.getByRole("button", { name: "Stop camera" }).click();
 	await page.evaluate(() => Reflect.get(window, "resolveCamera")());
@@ -153,6 +156,7 @@ test("decodes a rotated, low-contrast barcode photo without camera access or ext
 		Object.defineProperty(navigator, "mediaDevices", { value: undefined }),
 	);
 	await page.goto("/");
+	await page.getByRole("button", { name: "Scan a barcode" }).click();
 	await page.getByText("Scan a barcode from a photo", { exact: true }).click();
 	// Simulate a rotated printed retail barcode surrounded by other packaging.
 	const png = await page.evaluate((pattern) => {
@@ -191,6 +195,7 @@ test("reports a barcode-free photo without guessing or requesting an online look
 }) => {
 	test.setTimeout(45000);
 	await page.goto("/");
+	await page.getByRole("button", { name: "Scan a barcode" }).click();
 	await page.getByText("Scan a barcode from a photo", { exact: true }).click();
 	const png = await page.evaluate(() => {
 		const canvas = document.createElement("canvas");
@@ -250,6 +255,7 @@ test("keeps live scanning active and offers a photo fallback after misses", asyn
 		});
 	});
 	await page.goto("/");
+	await page.getByRole("button", { name: "Scan a barcode" }).click();
 	await page.getByRole("button", { name: "Start camera" }).click();
 	await expect(
 		page.getByRole("button", { name: "Turn flashlight on" }),
@@ -285,6 +291,7 @@ for (const different of [false, true]) {
 	}) => {
 		test.setTimeout(45000);
 		await page.goto("/");
+		await page.getByRole("button", { name: "Scan a barcode" }).click();
 		await page
 			.getByText("Scan a barcode from a photo", { exact: true })
 			.click();
@@ -379,6 +386,7 @@ test("can switch between exposed rear cameras and releases the previous track", 
 		});
 	});
 	await page.goto("/");
+	await page.getByRole("button", { name: "Scan a barcode" }).click();
 	await page.getByRole("button", { name: "Start camera" }).click();
 	const camera = page.getByLabel("Camera", { exact: true });
 	await expect(camera).toHaveValue("main", { timeout: 35000 });
