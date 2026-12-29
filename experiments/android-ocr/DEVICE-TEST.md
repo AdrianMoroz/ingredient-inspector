@@ -54,8 +54,11 @@ keytool -genkeypair -v -keystore ingredient-ocr-lab.p12 -storetype PKCS12 -alias
 ```
 
 Choose a strong unique password when prompted. Keep an encrypted backup of the
-keystore and password separately. Never paste passwords or upload the keystore
-to chat, GitHub, CI, or a release. Reuse this key when updating the lab.
+keystore and password separately. Never paste passwords into chat, commit a
+keystore, or upload it to an artifact or release. Reuse this key when updating
+the lab. Manual local signing keeps the key entirely off CI and remains an
+option. If you explicitly accept the additional CI trust boundary, the
+dedicated optional signing workflow below uses protected environment secrets.
 
 From the extracted artifact directory, verify both files:
 
@@ -81,6 +84,77 @@ Confirm the certificate SHA-256 matches your own key:
 Record the signed APK SHA-256 before transfer; do not modify it after signing.
 See [Android apksigner documentation](https://developer.android.com/tools/apksigner).
 Do not install an unsigned or CI-test-signed APK.
+
+## Optional CI signing (owner only)
+
+The normal CI and PR workflows still use disposable keys. The separate
+**Android OCR Lab Personal Signing** workflow has no pull request trigger.
+It signs only the aligned unsigned candidate produced by a successful
+manual main-branch Android OCR Lab run, for the exact commit of the signing
+workflow. Website CI and a manually dispatched full OCR benchmark must also
+have passed for that same main commit. A preflight job validates the immutable
+artifact ID, archive digest, expected filenames, build metadata and APK
+checksums; the signing job downloads the exact same bytes on a fresh runner,
+without checking out or building source code. It uses official Android Build
+Tools 35.0.0, verifies the configured certificate before signing and the
+signature and alignment afterward. Signing keys do not appear in artifacts.
+
+**Important:** this repository is public. Signed APK artifacts may be
+downloadable by other signed-in GitHub users during their seven-day retention.
+They are research candidates, not a public release or a safety certification.
+If that is not acceptable, use the local signing method. A compromised
+authorized workflow or runner could access the dedicated signing key when it
+is used; environment protection mitigates but does not eliminate that risk.
+Never use a production or shared key. Retain the encrypted local copy.
+
+### One-time setup (after the signing workflow is reviewed and merged)
+
+1. In GitHub Settings → Environments, create **android-signing**. Restrict
+   deployment branches to the selected branch `main` only. Require your
+   approval as a reviewer; for a sole maintainer, allow self-review. Disable
+   administrator bypass if available. Confirm these rules on the environment
+   before adding any secrets. The workflow cannot independently audit the
+   environment approval configuration.
+2. Add the following **environment** secrets, not repository secrets:
+   - `ANDROID_SIGNING_KEYSTORE_BASE64`: Base64 encoding of your dedicated
+     existing PKCS12 keystore (alias `ingredient-ocr-lab`).
+   - `ANDROID_SIGNING_KEYSTORE_PASSWORD`: its password (the PKCS12 key and
+     store use the same password).
+3. Add environment variable `ANDROID_SIGNING_CERT_SHA256` with the lowercase
+   64-character SHA-256 certificate fingerprint (no colon separators). Compare
+   with the fingerprint you obtained from your local key/apksigner, not an
+   arbitrary downloaded APK. Set environment variable
+   `ANDROID_SIGNING_ENABLED` to `true` only after review.
+
+On Ubuntu, if GitHub CLI is installed and authenticated as the repository
+owner, you may add the two secrets without printing their values:
+
+```sh
+base64 -w 0 "$HOME/android-signing/ingredient-ocr-lab.p12" | gh secret set ANDROID_SIGNING_KEYSTORE_BASE64 --env android-signing --repo AdrianMoroz/ingredient-inspector
+gh secret set ANDROID_SIGNING_KEYSTORE_PASSWORD --env android-signing --repo AdrianMoroz/ingredient-inspector
+```
+
+The second command prompts for the password. Base64 is not encryption;
+GitHub encrypts the submitted secret. Do not copy Base64 output into chats,
+files in the repository or ordinary Actions variables.
+
+### Each signing run
+
+1. On the exact reviewed `main` commit, confirm website CI is green. Manually
+   run **Android OCR Full Benchmark** on main and wait for success.
+2. Manually run **Android OCR Lab** on main with
+   `prepare_unsigned_candidate` enabled. Wait for both ABI jobs to pass.
+3. Copy the numeric run ID from the Android OCR Lab run URL. Manually run
+   **Android OCR Lab Personal Signing** on main, enter the ID, select the flavor
+   (benchmark is the default), and acknowledge the public-repository artifact.
+4. Review the preflight summary, commit, unsigned build reports and checksums.
+   Only approve the `android-signing` environment job if these match. If main
+   advanced, rebuild and retest for the new commit instead.
+5. Download `android-ocr-arm64-signed-personal-<signing-run-id>`. Verify
+   `SHA256SUMS`, `SIGNER-CERT-SHA256.txt`, and `BUILD-INFO.txt`; independently
+   verify the APK signature and signer on your computer before installing.
+   Reusing the same key and package ID permits updates without uninstalling
+   the lab. If Android rejects an update, do not bypass the warning.
 
 ## First device session
 
