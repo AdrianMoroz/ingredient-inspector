@@ -18,7 +18,7 @@ export function WatchlistPanel({
 	const invalid = watchlist.status === "invalid";
 	return (
 		<section aria-label="Personal watchlist">
-			<h2>Your watchlist</h2>
+			<h2 tabIndex={-1}>My watchlist</h2>
 			<p>
 				Enter the ingredient names you want to find. Add alternate spellings or
 				names separately.

@@ -34,7 +34,7 @@ test("explicit barcode lookup uses only the chosen provider and matches locally"
 		route.abort(),
 	);
 	await page.goto("/");
-	await page.getByRole("button", { name: "Watchlist (0)" }).click();
+	await page.getByRole("button", { name: "My watchlist (0)" }).click();
 	await page.getByLabel("Ingredient name").fill("Geraniol");
 	await page.getByRole("button", { name: "Add ingredient" }).click();
 	await page.getByRole("button", { name: "Barcode", exact: true }).click();
@@ -78,6 +78,7 @@ test("handles a rate limit without retrying and offers manual fallback", async (
 		route.abort(),
 	);
 	await page.goto("/");
+	await page.getByRole("button", { name: "Scan a barcode" }).click();
 	await page.getByLabel("Retail barcode (GTIN)").fill(code);
 	await page.getByLabel("Product type").selectOption("food");
 	await page.getByRole("button", { name: "Look up barcode" }).click();
@@ -108,6 +109,7 @@ test("missing records do not produce a no-match verdict", async ({ page }) => {
 		}),
 	);
 	await page.goto("/");
+	await page.getByRole("button", { name: "Scan a barcode" }).click();
 	await page.getByLabel("Retail barcode (GTIN)").fill(code);
 	await page.getByRole("button", { name: "Look up barcode" }).click();
 	await expect(

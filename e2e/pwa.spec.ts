@@ -36,19 +36,26 @@ test("prepares a small app shell and preserves the local watchlist offline", asy
 				path.includes("paddle.worker"),
 		),
 	).toBe(false);
-	await page.getByRole("button", { name: "Watchlist (0)" }).click();
+	await page.getByRole("button", { name: "My watchlist (0)" }).click();
 	await page.getByLabel("Ingredient name").fill("Geraniol");
 	await page.getByRole("button", { name: "Add ingredient" }).click();
 	await context.setOffline(true);
 	await page.reload();
+	await expect
+		.poll(() =>
+			page
+				.locator("header img")
+				.evaluate((img: HTMLImageElement) => img.naturalWidth),
+		)
+		.toBeGreaterThan(0);
 	await expect(
 		page.getByText("You are offline. Online product lookup is unavailable."),
 	).toBeVisible();
-	await page.getByRole("button", { name: "Watchlist (1)" }).click();
+	await page.getByRole("button", { name: "My watchlist (1)" }).click();
 	await expect(
 		page.getByRole("button", { name: "Remove Geraniol" }),
 	).toBeVisible();
-	await page.getByRole("button", { name: "Label OCR" }).click();
+	await page.getByRole("button", { name: "Photograph ingredients" }).click();
 	await page
 		.getByLabel("Ingredient text (review and edit)")
 		.fill("Aqua, Geraniol");
@@ -59,7 +66,7 @@ async function recognize(
 	page: Page,
 	engine: "tesseract" | "paddle" = "tesseract",
 ) {
-	await page.getByRole("button", { name: "Label OCR" }).click();
+	await page.getByRole("button", { name: "Photograph ingredients" }).click();
 	await page.getByLabel("OCR engine").selectOption(engine);
 	await page.evaluate(async () => {
 		const canvas = document.createElement("canvas");
@@ -191,6 +198,7 @@ test("scans locally offline after downloading the barcode engine", async ({
 	}, bits);
 	await openReady(page);
 	const scan = async () => {
+		await page.getByRole("button", { name: "Scan a barcode" }).click();
 		await page.getByRole("button", { name: "Start camera" }).click();
 		await expect(
 			page.getByText(
@@ -224,7 +232,7 @@ test("checks live release metadata, protects other tabs and activates a prepared
 			timeout: 20000,
 		});
 		await expect(page.getByText("Up to date at last check.")).toBeVisible();
-		await page.getByRole("button", { name: "Watchlist (0)" }).click();
+		await page.getByRole("button", { name: "My watchlist (0)" }).click();
 		await page.getByLabel("Ingredient name").fill("Geraniol");
 		await page.getByRole("button", { name: "Add ingredient" }).click();
 		const second = await context.newPage();
@@ -254,7 +262,7 @@ test("checks live release metadata, protects other tabs and activates a prepared
 			{ timeout: 20000 },
 		);
 		await expect(page.getByText("Up to date at last check.")).toBeVisible();
-		await page.getByRole("button", { name: "Watchlist (1)" }).click();
+		await page.getByRole("button", { name: "My watchlist (1)" }).click();
 		await expect(
 			page.getByRole("button", { name: "Remove Geraniol" }),
 		).toBeVisible();

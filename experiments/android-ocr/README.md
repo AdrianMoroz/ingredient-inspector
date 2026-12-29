@@ -1,8 +1,17 @@
 # Ingredient OCR Lab — experimental Android benchmark
 
 Separate from the production PWA. No production code, deployment credentials,
-account, database, network inference, or watchlist changes. **Research only,
+account, network inference or sync with the browser watchlist. **Research only,
 not an allergy safety tool. Install only a reviewed, locally signed test candidate.**
+
+## Checking a label
+
+Add ingredients to **My watchlist**. Each build flavor keeps up to 50 names
+in private app preferences until removed or app data is cleared. Paste text
+directly or choose a photo, then run a single ML Kit or GLM reading and
+select **Review text and check ingredients**. Comparison runs and partial
+readings stay in the lab. Only watchlist names are saved by the checker.
+Review the original package even when there are no matches.
 
 ## Two isolated build flavors
 

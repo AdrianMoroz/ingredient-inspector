@@ -23,12 +23,16 @@ type Session = {
 };
 
 export function LabelOcr({
+	manual,
+	onReset,
 	terms,
 	available,
 	onBrowserIssue,
 	text,
 	setText,
 }: {
+	manual: boolean;
+	onReset: () => void;
 	terms: readonly string[];
 	available: boolean;
 	onBrowserIssue: () => void;
@@ -195,116 +199,130 @@ export function LabelOcr({
 
 	return (
 		<section aria-label="Ingredient label recognition">
-			<h2>Read ingredients</h2>
-			<p>
-				Photograph the ingredients in sharp focus. Select the list in the photo
-				for a closer reading. The first use downloads the local OCR engine and
-				selected language.
-			</p>
-			{!available && (
+			<h2 tabIndex={-1}>{manual ? "Enter ingredients" : "Frame the list"}</h2>
+			{manual ? (
 				<p>
-					Photo recognition is unavailable in this browser. Type or paste
-					ingredients below.
+					Paste the full ingredient list or type it exactly as it appears on the
+					package.
 				</p>
-			)}
-			<label htmlFor="ocr-engine">OCR engine</label>
-			<select
-				id="ocr-engine"
-				value={engine}
-				disabled={busy || !available}
-				onChange={(event) => {
-					setEngine(
-						event.currentTarget.value === "paddle" ? "paddle" : "tesseract",
-					);
-				}}
-			>
-				<option value="tesseract">Tesseract (standard)</option>
-				<option value="paddle">PP-OCRv6 Small (experimental)</option>
-			</select>
-			{engine === "paddle" && (
-				<p>
-					Multilingual model. First use may download around 45 MB of local OCR
-					assets. If it fails, switch back to Tesseract. No photos are uploaded.
-				</p>
-			)}
-			<label htmlFor="ocr-language">Label language</label>
-			<select
-				id="ocr-language"
-				value={language}
-				disabled={busy || !available || engine === "paddle"}
-				onChange={(event) => {
-					const selected = OCR_LANGUAGES.find(
-						(item) => item === event.currentTarget.value,
-					);
-					if (selected) setLanguage(selected);
-				}}
-			>
-				<option value="eng">English / INCI</option>
-				<option value="lit">Lithuanian</option>
-				<option value="pol">Polish</option>
-			</select>
-			<label htmlFor="label-camera">Take a label photo</label>
-			<input
-				id="label-camera"
-				type="file"
-				accept="image/jpeg,image/png,image/webp"
-				capture="environment"
-				disabled={busy || !available}
-				onChange={onFile}
-			/>
-			<label htmlFor="label-image">Choose a label image</label>
-			<input
-				id="label-image"
-				type="file"
-				accept="image/jpeg,image/png,image/webp"
-				disabled={busy || !available}
-				onChange={onFile}
-			/>
-			{photo && (
+			) : (
 				<>
-					<LabelCrop
-						file={photo}
-						region={region}
-						setRegion={(next) => {
-							setRegion(next);
-							setText("");
-							setAlternate("");
-							setStatus("Selection changed. Read the ingredients again.");
+					<p>
+						Photograph the ingredients in sharp focus. Select the list in the
+						photo for a closer reading. The first use downloads the local OCR
+						engine and selected language.
+					</p>
+					{!available && (
+						<p>
+							Photo recognition is unavailable in this browser. Type or paste
+							ingredients below.
+						</p>
+					)}
+					<label htmlFor="ocr-engine">OCR engine</label>
+					<select
+						id="ocr-engine"
+						value={engine}
+						disabled={busy || !available}
+						onChange={(event) => {
+							setEngine(
+								event.currentTarget.value === "paddle" ? "paddle" : "tesseract",
+							);
 						}}
-						disabled={busy}
+					>
+						<option value="tesseract">Tesseract (standard)</option>
+						<option value="paddle">PP-OCRv6 Small (experimental)</option>
+					</select>
+					{engine === "paddle" && (
+						<p>
+							Multilingual model. First use may download around 45 MB of local
+							OCR assets. If it fails, switch back to Tesseract. No photos are
+							uploaded.
+						</p>
+					)}
+					<label htmlFor="ocr-language">Label language</label>
+					<select
+						id="ocr-language"
+						value={language}
+						disabled={busy || !available || engine === "paddle"}
+						onChange={(event) => {
+							const selected = OCR_LANGUAGES.find(
+								(item) => item === event.currentTarget.value,
+							);
+							if (selected) setLanguage(selected);
+						}}
+					>
+						<option value="eng">English / INCI</option>
+						<option value="lit">Lithuanian</option>
+						<option value="pol">Polish</option>
+					</select>
+					<label htmlFor="label-camera">Take a label photo</label>
+					<input
+						id="label-camera"
+						type="file"
+						accept="image/jpeg,image/png,image/webp"
+						capture="environment"
+						disabled={busy || !available}
+						onChange={onFile}
 					/>
-					<button
-						type="button"
-						disabled={busy}
-						onClick={() => void recognize(photo, region)}
-					>
-						Read ingredients from photo
-					</button>
-					<button
-						type="button"
-						disabled={busy}
-						onClick={() => {
-							setPhoto(null);
-							setRegion(FULL_REGION);
-							setStatus("");
-						}}
-					>
-						Remove photo
-					</button>
+					<label htmlFor="label-image">Choose a label image</label>
+					<input
+						id="label-image"
+						type="file"
+						accept="image/jpeg,image/png,image/webp"
+						disabled={busy || !available}
+						onChange={onFile}
+					/>
+					{photo && (
+						<>
+							<LabelCrop
+								file={photo}
+								region={region}
+								setRegion={(next) => {
+									setRegion(next);
+									setText("");
+									setAlternate("");
+									setStatus("Selection changed. Read the ingredients again.");
+								}}
+								disabled={busy}
+							/>
+							<button
+								type="button"
+								disabled={busy}
+								onClick={() => void recognize(photo, region)}
+							>
+								Read ingredients from photo
+							</button>
+							<button
+								type="button"
+								disabled={busy}
+								onClick={() => {
+									setPhoto(null);
+									setRegion(FULL_REGION);
+									setStatus("");
+								}}
+							>
+								Remove photo
+							</button>
+						</>
+					)}
+					{busy && (
+						<button
+							type="button"
+							onClick={() => stop("Label recognition cancelled.")}
+						>
+							Cancel OCR
+						</button>
+					)}
+					{busy && progress !== null && (
+						<progress
+							aria-label="OCR stage progress"
+							value={progress}
+							max={1}
+						/>
+					)}
+					<p aria-live="polite">{status}</p>
 				</>
 			)}
-			{busy && (
-				<button
-					type="button"
-					onClick={() => stop("Label recognition cancelled.")}
-				>
-					Cancel OCR
-				</button>
-			)}
-			{busy && progress !== null && (
-				<progress aria-label="OCR stage progress" value={progress} max={1} />
-			)}
-			<p aria-live="polite">{status}</p>
 			<label htmlFor="ingredient-text">Ingredient text (review and edit)</label>
 			<textarea
 				id="ingredient-text"
@@ -314,7 +332,27 @@ export function LabelOcr({
 				value={text}
 				onInput={(event) => setText(event.currentTarget.value)}
 			/>
-			{!busy && <IngredientResults text={text} terms={terms} />}
+			{!busy && (
+				<>
+					<p class="checking">
+						Checking {terms.length} watchlist{" "}
+						{terms.length === 1 ? "term" : "terms"}
+						<br />
+						{terms.join(", ") || "Add ingredients in My watchlist."}
+					</p>
+					<button
+						type="button"
+						class="primary"
+						disabled={!text.trim()}
+						onClick={() => document.getElementById("inspection")?.focus()}
+					>
+						Check ingredients
+					</button>
+					<div id="inspection" tabIndex={-1}>
+						<IngredientResults text={text} terms={terms} />
+					</div>
+				</>
+			)}
 			{!busy && alternate && (
 				<details
 					open={alternateMatches.some(
@@ -339,6 +377,11 @@ export function LabelOcr({
 						Use this reading instead
 					</button>
 				</details>
+			)}
+			{!busy && text && (
+				<button type="button" onClick={onReset}>
+					Check another label
+				</button>
 			)}
 		</section>
 	);

@@ -25,6 +25,7 @@ export async function startReleaseFixture(directory) {
 		".js": "text/javascript",
 		".css": "text/css",
 		".png": "image/png",
+		".svg": "image/svg+xml",
 		".webmanifest": "application/manifest+json",
 		".json": "application/json",
 		".html": "text/html",

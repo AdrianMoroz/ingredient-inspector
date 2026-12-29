@@ -1,10 +1,11 @@
 import { render } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { expandUpce, isValidGtin } from "./barcode";
 import { parseBarcodeHandoff } from "./barcode-handoff";
 import { BrowserHelp } from "./browser-help";
 import { browserSupport, likelyInAppBrowser } from "./browser-support";
 import { CameraScanner } from "./camera-scanner";
+import kit from "./field-kit.svg?no-inline";
 import { LabelOcr } from "./label-ocr";
 import type { Provider } from "./product-lookup";
 import { ProductLookupPanel } from "./product-lookup-panel";
@@ -19,9 +20,9 @@ import { WatchlistPanel } from "./watchlist-panel";
 import "./style.css";
 
 function App() {
-	const [mode, setMode] = useState<"barcode" | "label" | "watchlist">(
-		"barcode",
-	);
+	const [mode, setMode] = useState<
+		"home" | "barcode" | "label" | "manual" | "watchlist"
+	>("home");
 	const [watchlist, setWatchlist] = useState(() =>
 		readWatchlist(() => window.localStorage),
 	);
@@ -65,39 +66,74 @@ function App() {
 		window.addEventListener("hashchange", receive);
 		return () => window.removeEventListener("hashchange", receive);
 	}, []);
+	const previous = useRef(mode);
+	useEffect(() => {
+		if (previous.current === mode) return;
+		previous.current = mode;
+		document
+			.querySelector<HTMLElement>("main h2")
+			?.focus({ preventScroll: true });
+		window.scrollTo(0, 0);
+	}, [mode]);
+	const terms = watchlist.terms;
 	return (
-		<main>
-			<p class="eyebrow">Development prototype</p>
-			<h1>Ingredient Inspector</h1>
-			<p>
-				This experiment reads retail barcodes and ingredient labels locally.
-				{lookupEnabled
-					? "Optional online product lookup is available."
-					: "Online lookup is not enabled yet."}
-			</p>
-			<nav aria-label="Experiment mode">
-				<button
-					type="button"
-					aria-pressed={mode === "barcode"}
-					onClick={() => setMode("barcode")}
-				>
-					Barcode
-				</button>
-				<button
-					type="button"
-					aria-pressed={mode === "label"}
-					onClick={() => setMode("label")}
-				>
-					Label OCR
-				</button>
-				<button
-					type="button"
-					aria-pressed={mode === "watchlist"}
-					onClick={() => setMode("watchlist")}
-				>
-					Watchlist ({watchlist.terms.length})
-				</button>
-			</nav>
+		<main class={mode === "home" ? "home" : "tool"}>
+			{mode === "home" ? (
+				<>
+					<header>
+						<h1>Ingredient Inspector</h1>
+						<img src={kit} alt="" width="336" height="190" />
+					</header>
+					<h2 class="home-title" tabIndex={-1}>
+						Check a label
+					</h2>
+					<p>Look for ingredients on your watchlist in food and cosmetics.</p>
+					<nav aria-label="Check a label">
+						<button
+							type="button"
+							class="primary"
+							onClick={() => setMode("label")}
+						>
+							Photograph ingredients
+						</button>
+						<button type="button" onClick={() => setMode("manual")}>
+							Paste or type text
+						</button>
+						<button type="button" onClick={() => setMode("barcode")}>
+							Scan a barcode
+						</button>
+						<button
+							class="list-link"
+							type="button"
+							onClick={() => setMode("watchlist")}
+						>
+							<span>
+								My watchlist ({terms.length})
+								<small>
+									{terms.slice(0, 3).join(", ") ||
+										"Add ingredients to look for"}
+									{terms.length > 3 ? "…" : ""}
+								</small>
+							</span>
+							<span class="edit-link">Edit →</span>
+						</button>
+					</nav>
+					<p class="privacy">Photos and label text stay on this device.</p>
+				</>
+			) : (
+				<nav class="tabs" aria-label="Tools">
+					<button type="button" onClick={() => setMode("home")}>
+						← Home
+					</button>
+					<button
+						type="button"
+						aria-pressed={mode === "watchlist"}
+						onClick={() => setMode("watchlist")}
+					>
+						My watchlist ({terms.length})
+					</button>
+				</nav>
+			)}
 			{likelyEmbedded ? (
 				<p>
 					You may be viewing this page inside another app. Camera access and
@@ -112,8 +148,14 @@ function App() {
 					</p>
 				)
 			)}
-			{mode === "label" ? (
+			{mode === "home" ? null : mode === "label" || mode === "manual" ? (
 				<LabelOcr
+					key={mode}
+					manual={mode === "manual"}
+					onReset={() => {
+						setLabelText("");
+						setMode("home");
+					}}
 					terms={watchlist.terms}
 					available={support.ocr}
 					onBrowserIssue={() => setBrowserIssue(true)}
@@ -201,6 +243,36 @@ function App() {
 						}}
 					/>
 				</>
+			)}
+			<p class="privacy">
+				{lookupEnabled
+					? "Optional online product lookup is available."
+					: "Online lookup is not enabled yet."}
+			</p>
+			{mode !== "home" && (
+				<nav class="tabs" aria-label="Other ways to check">
+					<button
+						type="button"
+						aria-pressed={mode === "barcode"}
+						onClick={() => setMode("barcode")}
+					>
+						Barcode
+					</button>
+					<button
+						type="button"
+						aria-pressed={mode === "label"}
+						onClick={() => setMode("label")}
+					>
+						Photograph ingredients
+					</button>
+					<button
+						type="button"
+						aria-pressed={mode === "manual"}
+						onClick={() => setMode("manual")}
+					>
+						Paste or type text
+					</button>
+				</nav>
 			)}
 			<PwaControls />
 			<BrowserHelp

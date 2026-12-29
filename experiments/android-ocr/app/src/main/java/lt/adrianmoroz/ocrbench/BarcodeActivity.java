@@ -13,6 +13,7 @@ import android.hardware.Camera;
 import android.net.Uri;
 import android.os.*;
 import android.text.*;
+import android.text.InputFilter;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
@@ -50,7 +51,8 @@ public final class BarcodeActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(24, 24, 24, 24);
+        FieldNotes.page(layout);
+        scroll.setBackgroundColor(FieldNotes.PAPER);
         scroll.addView(layout);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
             scroll.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
@@ -60,7 +62,10 @@ public final class BarcodeActivity extends Activity {
         setContentView(scroll);
         TextView heading = new TextView(this);
         heading.setText("Retail barcode");
-        heading.setTextSize(25);
+        heading.setTextSize(34);
+        heading.setTextColor(FieldNotes.INK);
+        heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        heading.setAccessibilityHeading(true);
         layout.addView(heading);
         TextView info = new TextView(this);
         info.setText("Barcode decoding stays on this device. A valid barcode is not an ingredient or allergy safety result.");
@@ -70,6 +75,7 @@ public final class BarcodeActivity extends Activity {
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         layout.addView(status);
         start = button(layout, "Start barcode camera", this::requestCamera);
+        FieldNotes.style(start, FieldNotes.INK);
         surface = new SurfaceView(this);
         surface.setContentDescription("Live barcode camera preview");
         surface.setVisibility(View.GONE);
@@ -148,12 +154,13 @@ public final class BarcodeActivity extends Activity {
         TextView handoffInfo = new TextView(this);
         handoffInfo.setText("Opening the website passes only the validated number to your browser. The browser may connect to the site; the lab itself has no internet permission. Copying is optional and uses the system clipboard.");
         layout.addView(handoffInfo);
-        button(layout, "Back to OCR lab", this::finish);
+        button(layout, "Back to home", this::finish);
         refresh();
     }
 
     private Button button(LinearLayout parent, String text, Runnable action) {
         Button b = new Button(this);
+        FieldNotes.style(b, FieldNotes.PAPER);
         b.setText(text); b.setOnClickListener(v -> action.run()); parent.addView(b); return b;
     }
 

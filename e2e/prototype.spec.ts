@@ -7,6 +7,7 @@ test("validates barcodes without a product lookup", async ({ page }) => {
 			externalRequests.push(request.url());
 	});
 	await page.goto("/");
+	await page.getByRole("button", { name: "Scan a barcode" }).click();
 	await page.getByLabel("Retail barcode (GTIN)").fill("4006381333931");
 	await page.getByRole("button", { name: "Validate barcode" }).click();
 	await expect(page.getByRole("status", { name: "Barcode result" })).toHaveText(
