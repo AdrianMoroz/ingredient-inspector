@@ -103,7 +103,8 @@
     <string name="compare_ml">"Porównaj ML Kit (szczegółowość, kontrast i wyostrzenie)"</string>
     <string name="comparing_ml">"Porównywanie obrazu oryginalnego i poprawionego…"</string>
     <string name="glm_lab">"Testy wydajności GLM (eksperymentalne, tylko CPU, niezmieniony model Q8)"</string>
-    <string name="generation_vision_threads">"Wątki generowania i analizy obrazu"</string>
+    <string name="generation_threads">"Wątki generowania"</string>
+    <string name="vision_threads">"Wątki kodera obrazu"</string>
     <string name="prompt_batch_threads">"Wątki partii zapytania"</string>
     <string name="native_timeout">"Limit czasu obliczeń (sekundy)"</string>
     <string name="batch_microbatch_tokens">"Tokeny partii i mikropartii"</string>
