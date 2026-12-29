@@ -138,6 +138,15 @@ final class FullBenchmark {
         String raw = parts.length == 2 ? parts[1] : "";
         for (String ingredient : expected) ok &= has(raw, ingredient);
         for (String ingredient : absent) ok &= !has(raw, ingredient);
+        if (engine.equals("glm")) {
+            String diagnostics = text("glmDiagnostics");
+            ok &= diagnostics.contains("result=Completed") && diagnostics.contains("first token ms=")
+                && !diagnostics.contains("Geraniol") && !diagnostics.contains("Limonene");
+            File session = (File) main(() -> get("session"));
+            ok &= !new File(session, "glm.stdout").exists() && !new File(session, "glm.stderr").exists()
+                && !new File(session, "glm-crop.png").exists();
+            publish(diagnostics);
+        }
         publish("BENCHMARK " + fixture + " " + engine + " pass=" + ok +
             " wall_ms=" + (SystemClock.elapsedRealtime() - started) +
             " min_system_available_mib=" + minAvailable / MIB + " max_app_pss_kib=" + maxAppPss +
@@ -184,6 +193,8 @@ final class FullBenchmark {
                 + (SystemClock.elapsedRealtime() - start) + "\n" + status + "\n" + output);
             ok &= pass;
         }
+        ok &= recognize("glm", "cropped", expected, absent)
+            && text("glmDiagnostics").contains("2000 x 370, selected crop");
         // Re-select the unmodified fixture for the existing GLM cancellation checks.
         return ok;
     }
@@ -207,7 +218,9 @@ final class FullBenchmark {
         waitIdle(30_000);
         File session = (File) main(() -> get("session"));
         boolean ok = !child.isAlive() && get("child") == null && text("status").equals("Cancelled.") &&
-            !new File(session, "glm.stdout").exists() && !new File(session, "glm.stderr").exists();
+            !new File(session, "glm.stdout").exists() && !new File(session, "glm.stderr").exists()
+            && !new File(session, "glm-crop.png").exists()
+            && text("glmResult").contains("INCOMPLETE") && text("glmDiagnostics").contains("result=Cancelled");
         publish("BENCHMARK cancellation pass=" + ok);
         return ok;
     }
