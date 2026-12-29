@@ -72,12 +72,7 @@ describe("watchlist-only possible OCR matches", () => {
 	it.each([
 		["Linalool", "Linaloal", "Linaloal", 1],
 		["Avena Sativa", "Avena Safiva", "Avena Safiva", 1],
-		[
-			"Ethylhexyl Palmitate",
-			"Thylhexyl Palmitate",
-			"Thylhexyl Palmitate",
-			1,
-		],
+		["Ethylhexyl Palmitate", "Thylhexyl Palmitate", "Thylhexyl Palmitate", 1],
 		["Benzyl Salicylate", "Benzy\nSalicylate", "Benzy\nSalicylate", 1],
 		["Glycerin", "Glycern", "Glycern", 1],
 		["Geraniol", "Geranilo", "Geranilo", 1],
@@ -130,12 +125,8 @@ describe("watchlist-only possible OCR matches", () => {
 	});
 
 	it("does not compute suggestions on truncated labels", () => {
-		expect(
-			inspectIngredients(
-				"Linaloal" + " ".repeat(MAX_LABEL_LENGTH),
-				["Linalool"],
-			).possible,
-		).toEqual([]);
+		const source = `Linaloal${" ".repeat(MAX_LABEL_LENGTH)}`;
+		expect(inspectIngredients(source, ["Linalool"]).possible).toEqual([]);
 	});
 
 	it("bounds repeated evidence to one candidate per watchlist term", () => {
