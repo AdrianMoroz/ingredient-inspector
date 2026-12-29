@@ -5,6 +5,7 @@ import {
 	useRef,
 	useState,
 } from "preact/hooks";
+import { t } from "../i18n";
 import { inspectIngredients } from "../watchlist/ingredient-match";
 import { MAX_LABEL_LENGTH } from "../watchlist/watchlist";
 import { LabelCrop } from "./label-crop";
@@ -82,10 +83,10 @@ export function LabelOcr({
 	useEffect(() => {
 		const pause = () => {
 			if (document.hidden && current.current)
-				stop("Label recognition stopped.");
+				stop(t("Label recognition stopped."));
 		};
 		const leave = () => {
-			if (current.current) stop("Label recognition stopped.");
+			if (current.current) stop(t("Label recognition stopped."));
 		};
 		document.addEventListener("visibilitychange", pause);
 		window.addEventListener("pagehide", leave);
@@ -99,7 +100,7 @@ export function LabelOcr({
 	async function recognize(file: File, selected: CropRegion) {
 		if (!available || current.current) return;
 		if (!isSupportedImage(file)) {
-			setStatus("Choose a JPEG, PNG or WebP image up to 16 MiB.");
+			setStatus(t("Choose a JPEG, PNG or WebP image up to 16 MiB."));
 			return;
 		}
 		const session: Session = {};
@@ -108,21 +109,25 @@ export function LabelOcr({
 		setAlternate("");
 		setBusy(true);
 		setProgress(null);
-		setStatus("Preparing image…");
+		setStatus(t("Preparing image…"));
 		const active = () => current.current === session;
 		const fail = () => {
 			if (active()) {
 				stop(
 					engine === "paddle"
-						? "Experimental OCR could not read the image. Select Tesseract and try again, or enter the ingredients manually."
-						: "Could not read the image. Try another photo or enter the ingredients manually.",
+						? t(
+								"Experimental OCR could not read the image. Select Tesseract and try again, or enter the ingredients manually.",
+							)
+						: t(
+								"Could not read the image. Try another photo or enter the ingredients manually.",
+							),
 				);
 				onBrowserIssue();
 			}
 		};
 		session.timeout = window.setTimeout(() => {
 			if (active()) {
-				stop("Label recognition timed out. Try a smaller, clearer photo.");
+				stop(t("Label recognition timed out. Try a smaller, clearer photo."));
 				onBrowserIssue();
 			}
 		}, 150000);
@@ -136,8 +141,8 @@ export function LabelOcr({
 			if (!active()) return;
 			setStatus(
 				engine === "paddle"
-					? "Loading experimental local PaddleOCR models…"
-					: "Loading local OCR engine and selected language…",
+					? t("Loading experimental local PaddleOCR models…")
+					: t("Loading local OCR engine and selected language…"),
 			);
 			const handleReply = (message: OcrReply) => {
 				if (!active()) return;
@@ -146,8 +151,8 @@ export function LabelOcr({
 				} else if (message.type === "progress") {
 					setStatus(
 						message.stage === "recognizing text"
-							? `Recognising text (pass ${message.pass} of 2)…`
-							: "Preparing local OCR…",
+							? t("Recognising text (pass {0} of 2)…", message.pass)
+							: t("Preparing local OCR…"),
 					);
 					setProgress(
 						Number.isFinite(message.progress)
@@ -163,8 +168,10 @@ export function LabelOcr({
 					);
 					stop(
 						message.text.trim()
-							? "Text recognised. Review and correct it against the packaging."
-							: "No readable text found. Try a clearer photo.",
+							? t(
+									"Text recognised. Review and correct it against the packaging.",
+								)
+							: t("No readable text found. Try a clearer photo."),
 					);
 				}
 			};
@@ -198,31 +205,32 @@ export function LabelOcr({
 		input.value = "";
 		if (!file || current.current) return;
 		if (!isSupportedImage(file)) {
-			setStatus("Choose a JPEG, PNG or WebP image up to 16 MiB.");
+			setStatus(t("Choose a JPEG, PNG or WebP image up to 16 MiB."));
 			return;
 		}
 		setPhoto(file);
 		setText("");
 		setRegion(FULL_REGION);
-		setStatus("Select the ingredients or read the whole photo.");
+		setStatus(t("Select the ingredients or read the whole photo."));
 		setAlternate("");
 	}
 
 	return (
-		<section aria-label="Ingredient label recognition">
-			<h2 tabIndex={-1}>Frame the list</h2>
+		<section aria-label={t("Ingredient label recognition")}>
+			<h2 tabIndex={-1}>{t("Frame the list")}</h2>
 			<p>
-				Photograph the ingredients in sharp focus. Select the list in the photo
-				for a closer reading. The first use downloads the local OCR engine and
-				selected language.
+				{t(
+					"Photograph the ingredients in sharp focus. Select the list in the photo for a closer reading. The first use downloads the local OCR engine and selected language.",
+				)}
 			</p>
 			{!available && (
 				<p>
-					Photo recognition is unavailable in this browser. Type or paste
-					ingredients below.
+					{t(
+						"Photo recognition is unavailable in this browser. Type or paste ingredients below.",
+					)}
 				</p>
 			)}
-			<label htmlFor="ocr-engine">OCR engine</label>
+			<label htmlFor="ocr-engine">{t("OCR engine")}</label>
 			<select
 				id="ocr-engine"
 				value={engine}
@@ -233,16 +241,17 @@ export function LabelOcr({
 					);
 				}}
 			>
-				<option value="tesseract">Tesseract (standard)</option>
-				<option value="paddle">PP-OCRv6 Small (experimental)</option>
+				<option value="tesseract">{t("Tesseract (standard)")}</option>
+				<option value="paddle">{t("PP-OCRv6 Small (experimental)")}</option>
 			</select>
 			{engine === "paddle" && (
 				<p>
-					Multilingual model. First use may download around 45 MB of local OCR
-					assets. If it fails, switch back to Tesseract. No photos are uploaded.
+					{t(
+						"Multilingual model. First use may download around 45 MB of local OCR assets. If it fails, switch back to Tesseract. No photos are uploaded.",
+					)}
 				</p>
 			)}
-			<label htmlFor="ocr-language">Label language</label>
+			<label htmlFor="ocr-language">{t("Label language")}</label>
 			<select
 				id="ocr-language"
 				value={language}
@@ -254,11 +263,11 @@ export function LabelOcr({
 					if (selected) setLanguage(selected);
 				}}
 			>
-				<option value="eng">English / INCI</option>
-				<option value="lit">Lithuanian</option>
-				<option value="pol">Polish</option>
+				<option value="eng">{t("English / INCI")}</option>
+				<option value="lit">{t("Lithuanian")}</option>
+				<option value="pol">{t("Polish")}</option>
 			</select>
-			<label htmlFor="label-camera">Take a label photo</label>
+			<label htmlFor="label-camera">{t("Take a label photo")}</label>
 			<input
 				id="label-camera"
 				type="file"
@@ -267,7 +276,7 @@ export function LabelOcr({
 				disabled={busy || !available}
 				onChange={onFile}
 			/>
-			<label htmlFor="label-image">Choose a label image</label>
+			<label htmlFor="label-image">{t("Choose a label image")}</label>
 			<input
 				id="label-image"
 				type="file"
@@ -284,7 +293,7 @@ export function LabelOcr({
 							setRegion(next);
 							setText("");
 							setAlternate("");
-							setStatus("Selection changed. Read the ingredients again.");
+							setStatus(t("Selection changed. Read the ingredients again."));
 						}}
 						disabled={busy}
 					/>
@@ -293,7 +302,7 @@ export function LabelOcr({
 						disabled={busy}
 						onClick={() => void recognize(photo, region)}
 					>
-						Read ingredients from photo
+						{t("Read ingredients from photo")}
 					</button>
 					<button
 						type="button"
@@ -304,35 +313,44 @@ export function LabelOcr({
 							setStatus("");
 						}}
 					>
-						Remove photo
+						{t("Remove photo")}
 					</button>
 				</>
 			)}
 			{busy && (
 				<button
 					type="button"
-					onClick={() => stop("Label recognition cancelled.")}
+					onClick={() => stop(t("Label recognition cancelled."))}
 				>
-					Cancel OCR
+					{t("Cancel OCR")}
 				</button>
 			)}
 			{busy && progress !== null && (
-				<progress aria-label="OCR stage progress" value={progress} max={1} />
+				<progress
+					aria-label={t("OCR stage progress")}
+					value={progress}
+					max={1}
+				/>
 			)}
 			<p aria-live="polite">{status}</p>
 			<LabelReview {...review} busy={busy}>
 				{!busy && alternate && (
 					<details open={showAlternate}>
-						<summary>Second OCR reading (compare against the label)</summary>
+						<summary>
+							{t("Second OCR reading (compare against the label)")}
+						</summary>
 						{alternateTooLong && (
 							<p role="alert">
-								Second reading exceeds 32,000 characters and was not checked.
+								{t(
+									"Second reading exceeds 32,000 characters and was not checked.",
+								)}
 							</p>
 						)}
 						{alternateMatches.length > 0 && (
 							<p>
-								Watchlist terms in this separate reading:{" "}
-								{alternateMatches.join(", ")}. Verify against the packaging.
+								{t("Watchlist terms in this separate reading:")}{" "}
+								{alternateMatches.join(", ")}
+								{t(". Verify against the packaging.")}
 							</p>
 						)}
 						<p class="text-evidence">{alternate}</p>
@@ -343,7 +361,7 @@ export function LabelOcr({
 								setText(alternate);
 							}}
 						>
-							Use this reading instead
+							{t("Use this reading instead")}
 						</button>
 					</details>
 				)}

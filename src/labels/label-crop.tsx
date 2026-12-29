@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { t } from "../i18n";
 import { type CropRegion, FULL_REGION } from "./ocr-image";
 
 type Point = { x: number; y: number };
@@ -47,8 +48,9 @@ export function LabelCrop({
 	return (
 		<div class="label-crop">
 			<p>
-				Drag a box around the entire ingredient list, including the last line.
-				Or use the whole photo.
+				{t(
+					"Drag a box around the entire ingredient list, including the last line. Or use the whole photo.",
+				)}
 			</p>
 			{url && !failed && (
 				<div
@@ -73,7 +75,7 @@ export function LabelCrop({
 				>
 					<img
 						src={url}
-						alt="Selected ingredient label"
+						alt={t("Selected ingredient label")}
 						draggable={false}
 						onError={() => setFailed(true)}
 					/>
@@ -90,15 +92,26 @@ export function LabelCrop({
 			)}
 			{failed && (
 				<p>
-					Photo preview unavailable. Try another image, or read the whole photo.
+					{t(
+						"Photo preview unavailable. Try another image, or read the whole photo.",
+					)}
 				</p>
 			)}
 			<details>
-				<summary>Adjust selection precisely</summary>
+				<summary>{t("Adjust selection precisely")}</summary>
 				{(["left", "top", "right", "bottom"] as const).map((edge) => (
 					<label key={edge}>
-						{edge[0].toUpperCase() + edge.slice(1)} edge (
-						{Math.round(region[edge] * 100)}%)
+						{t(
+							(
+								{
+									left: "Left edge",
+									right: "Right edge",
+									top: "Top edge",
+									bottom: "Bottom edge",
+								} as const
+							)[edge],
+						)}{" "}
+						({Math.round(region[edge] * 100)}%)
 						<input
 							type="range"
 							min={0}
@@ -124,7 +137,7 @@ export function LabelCrop({
 				disabled={disabled}
 				onClick={() => setRegion(FULL_REGION)}
 			>
-				Use whole photo
+				{t("Use whole photo")}
 			</button>
 		</div>
 	);

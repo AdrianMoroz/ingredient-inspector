@@ -22,14 +22,25 @@ final class Watchlist {
         return Collections.unmodifiableSet(names);
     }
 
+    enum Problem { INVALID, FULL, DUPLICATE }
+
+    static final class Rejected extends IllegalArgumentException {
+        final Problem problem;
+
+        Rejected(Problem problem) {
+            super(problem.name());
+            this.problem = problem;
+        }
+    }
+
     void add(String input) {
         String name = IngredientCheck.normalize(input);
         if (name.length() > MAX_NAME_LENGTH || !NAME.matcher(name).find() || CONTROL.matcher(name).find())
-            throw new IllegalArgumentException("Enter an ingredient name (1–100 characters).");
+            throw new Rejected(Problem.INVALID);
         if (names.size() >= MAX_TERMS)
-            throw new IllegalArgumentException("The list holds 50 ingredients.");
+            throw new Rejected(Problem.FULL);
         if (!names.add(name))
-            throw new IllegalArgumentException("Already on your list.");
+            throw new Rejected(Problem.DUPLICATE);
     }
 
     void remove(String name) {

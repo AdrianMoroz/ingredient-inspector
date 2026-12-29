@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
     private TextView cropStatus;
     private Button cancel, ml, mlDetail, mlCompare, glm;
     private Bitmap bitmap;
+    boolean hasPhoto() { return bitmap != null; }
     private Bitmap detailBitmap;
     private RectF selectedCrop;
     private static final int ML_MAX_EDGE = 4096;
@@ -60,10 +61,14 @@ public class MainActivity extends Activity {
     private File image, model, projector, session;
     private volatile Process child;
     private volatile boolean cancelled, destroyed;
-    private volatile String cancelReason = "Cancelled";
+    private volatile String cancelReason;
     private boolean busy = false;
     private static boolean startupCleaned;
     private static final java.util.concurrent.atomic.AtomicBoolean ACTIVE_JOB = new java.util.concurrent.atomic.AtomicBoolean();
+
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(AppLanguage.apply(base));
+    }
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
@@ -101,73 +106,73 @@ public class MainActivity extends Activity {
         setContentView(scroll);
         notes = new FieldNotes(this, scroll, layout, () -> {
             if (MlEngine.isProcessing()) {
-                Toast.makeText(this, "ML Kit is still stopping. Try again shortly.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.ml_stopping), Toast.LENGTH_SHORT).show();
                 return;
             }
             startActivity(new Intent(this, BarcodeActivity.class));
         });
-        button(layout, "← Home", () -> notes.home());
-        TextView title = label(layout, "Frame the list");
+        button(layout, getString(R.string.home), () -> notes.home());
+        TextView title = label(layout, getString(R.string.frame_the_list));
         title.setTextSize(34);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         title.setAccessibilityHeading(true);
-        label(layout, "Research only. No allergy safety verdict. " +
-            (MlEngine.available() ? "Google ML Kit may collect metrics; test in airplane mode." : "Offline edition; no Google ML Kit."));
-        status = label(layout, "Select an ingredient photograph.");
+        label(layout, getString(R.string.research_notice) +
+            (MlEngine.available() ? getString(R.string.ml_notice) : getString(R.string.offline_notice)));
+        status = label(layout, getString(R.string.select_an_ingredient_photograph));
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        InspectorStyle.style(button(layout, "Select photo", () -> pick(PHOTO, "image/*")), InspectorStyle.INK);
-        review = button(layout, "Review text and check ingredients", () -> notes.editor(completed, notes::openLab));
+        InspectorStyle.style(button(layout, getString(R.string.select_photo), () -> pick(PHOTO, "image/*")), InspectorStyle.INK);
+        review = button(layout, getString(R.string.review_action), () -> notes.editor(completed, notes::openLab));
         InspectorStyle.style(review, InspectorStyle.TINT);
         setReading("");
-        button(layout, "Clear photo and results", () -> clearPhoto());
-        cropStatus = label(layout, "Whole photo selected. Drag a box for either OCR engine; include the final ingredient line.");
+        button(layout, getString(R.string.clear_photo_and_results), () -> clearPhoto());
+        cropStatus = label(layout, getString(R.string.crop_instructions));
         preview = new CropPreview(this, this::cropChanged);
         layout.addView(preview, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, (int) (300 * getResources().getDisplayMetrics().density)));
-        resetCrop = button(layout, "Use whole photo", () -> preview.resetCrop());
-        label(layout, "Ingredient OCR Lab").setTextSize(23);
+        resetCrop = button(layout, getString(R.string.use_whole_photo), () -> preview.resetCrop());
+        label(layout, getString(R.string.ingredient_ocr_lab)).setTextSize(23);
         models = label(layout, "");
-        button(layout, "Import GLM-OCR Q8 model", () -> pick(MODEL, "*/*"));
-        button(layout, "Import GLM-OCR Q8 vision file", () -> pick(VISION, "*/*"));
-        button(layout, "Delete local models", () -> {
+        button(layout, getString(R.string.import_glm_ocr_q8_model), () -> pick(MODEL, "*/*"));
+        button(layout, getString(R.string.import_glm_ocr_q8_vision_file), () -> pick(VISION, "*/*"));
+        button(layout, getString(R.string.delete_local_models), () -> {
             boolean ok = (!model.exists() || model.delete()) & (!projector.exists() || projector.delete());
-            status.setText(ok ? "Models removed." : "Could not remove all models.");
+            status.setText(ok ? getString(R.string.models_removed) : getString(R.string.could_not_remove_all_models));
             refresh();
         });
         if (MlEngine.available()) {
-            ml = button(layout, "Run Google ML Kit (fast)", () -> {
+            ml = button(layout, getString(R.string.run_google_ml_kit_fast), () -> {
                 setReading("");
-                mlResult.setText("ML Kit: running");
-                start("Running ML Kit…", this::runMl);
+                mlResult.setText(getString(R.string.ml_kit_running));
+                start(getString(R.string.running_ml_kit), this::runMl);
             });
-            mlDetail = button(layout, "Run ML Kit (high detail)", () -> {
+            mlDetail = button(layout, getString(R.string.run_ml_kit_high_detail), () -> {
                 setReading("");
-                mlResult.setText("ML Kit: running");
-                start("Reading high-detail image…", () -> runMl(true, false));
+                mlResult.setText(getString(R.string.ml_kit_running));
+                start(getString(R.string.reading_high_detail_image), () -> runMl(true, false));
             });
-            mlCompare = button(layout, "Compare ML Kit (high detail + contrast + sharpen)", () -> {
+            mlCompare = button(layout, getString(R.string.compare_ml), () -> {
                 setReading("");
-                mlResult.setText("ML Kit: running");
-                start("Comparing original and enhanced image…", this::runMlComparison);
+                mlResult.setText(getString(R.string.ml_kit_running));
+                start(getString(R.string.comparing_ml), this::runMlComparison);
             });
         }
-        label(layout, "GLM performance lab (experimental, CPU only; unchanged Q8 model)");
-        glmThreads = setting(layout, "Generation / vision threads", GlmProfile.THREADS, 1);
-        glmBatchThreads = setting(layout, "Prompt batch threads", GlmProfile.THREADS, 1);
-        glmTimeout = setting(layout, "Native inference timeout (seconds)", GlmProfile.TIMEOUTS, 0);
-        glmBatch = setting(layout, "Batch / microbatch tokens", GlmProfile.BATCHES, 0);
-        glmFlash = setting(layout, "Flash Attention (experimental)", GlmProfile.FLASH, 0);
-        label(layout, "Longer runs still stop for low memory, thermal throttling or backgrounding. Compare the same photo and verify every ingredient.");
-        glm = button(layout, "Run GLM-OCR Q8 (selected region or whole photo)", () -> {
+        label(layout, getString(R.string.glm_lab));
+        glmThreads = setting(layout, getString(R.string.generation_vision_threads), GlmProfile.THREADS, 1);
+        glmBatchThreads = setting(layout, getString(R.string.prompt_batch_threads), GlmProfile.THREADS, 1);
+        glmTimeout = setting(layout, getString(R.string.native_timeout), GlmProfile.TIMEOUTS, 0);
+        glmBatch = setting(layout, getString(R.string.batch_microbatch_tokens), GlmProfile.BATCHES, 0);
+        glmFlash = setting(layout, getString(R.string.flash_attention_experimental), GlmProfile.FLASH, 0);
+        label(layout, getString(R.string.lab_warning));
+        glm = button(layout, getString(R.string.run_glm), () -> {
             GlmProfile profile = new GlmProfile(choice(glmThreads), choice(glmBatchThreads),
                 choice(glmTimeout), choice(glmBatch), choice(glmFlash));
             setReading("");
-            glmResult.setText("GLM-OCR: running");
+            glmResult.setText(getString(R.string.glm_ocr_running));
             lastDiagnostics = "";
-            glmDiagnostics.setText("Starting benchmark…");
-            start("Checking model integrity and available resources…", () -> runGlm(profile));
+            glmDiagnostics.setText(getString(R.string.starting_benchmark));
+            start(getString(R.string.checking_model), () -> runGlm(profile));
         });
-        exportDiagnostics = button(layout, "Save last GLM diagnostics (no label text)", () -> {
+        exportDiagnostics = button(layout, getString(R.string.save_diagnostics), () -> {
             if (lastDiagnostics.isEmpty()) return;
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -178,15 +183,15 @@ public class MainActivity extends Activity {
         });
         cancel = new Button(this);
         InspectorStyle.style(cancel, InspectorStyle.PAPER);
-        cancel.setText("Cancel current task");
+        cancel.setText(getString(R.string.cancel_current_task));
         cancel.setEnabled(false);
         cancel.setOnClickListener(v -> requestCancel());
         layout.addView(cancel);
-        mlResult = label(layout, MlEngine.available() ? "ML Kit: not run" : "");
+        mlResult = label(layout, MlEngine.available() ? getString(R.string.ml_kit_not_run) : "");
         mlResult.setTextIsSelectable(true);
-        glmResult = label(layout, "GLM-OCR: not run");
+        glmResult = label(layout, getString(R.string.glm_ocr_not_run));
         glmResult.setTextIsSelectable(true);
-        glmDiagnostics = label(layout, "No GLM diagnostics yet.");
+        glmDiagnostics = label(layout, getString(R.string.no_glm_diagnostics_yet));
         glmDiagnostics.setTextIsSelectable(true);
         refresh();
     }
@@ -202,24 +207,24 @@ public class MainActivity extends Activity {
         bitmap = null;
         detailBitmap = null;
         selectedCrop = null;
-        cropStatus.setText("Whole photo selected. Drag a box for either OCR engine; include the final ingredient line.");
+        cropStatus.setText(getString(R.string.crop_instructions));
         image.delete();
-        mlResult.setText(MlEngine.available() ? "ML Kit: not run" : "");
-        glmResult.setText("GLM-OCR: not run");
+        mlResult.setText(MlEngine.available() ? getString(R.string.ml_kit_not_run) : "");
+        glmResult.setText(getString(R.string.glm_ocr_not_run));
         lastDiagnostics = "";
-        glmDiagnostics.setText("No GLM diagnostics yet.");
-        status.setText("Photo cleared.");
+        glmDiagnostics.setText(getString(R.string.no_glm_diagnostics_yet));
+        status.setText(getString(R.string.photo_cleared));
         refresh();
     }
     private void cropChanged() {
         setReading("");
         selectedCrop = preview.crop();
-        cropStatus.setText(selectedCrop == null ? "Whole photo selected." :
-            "Crop selected for both engines. Ensure the entire ingredient list is included.");
-        mlResult.setText(MlEngine.available() ? "ML Kit: not run" : "");
-        glmResult.setText("GLM-OCR: not run");
+        cropStatus.setText(selectedCrop == null ? getString(R.string.whole_photo_selected) :
+            getString(R.string.crop_selected));
+        mlResult.setText(MlEngine.available() ? getString(R.string.ml_kit_not_run) : "");
+        glmResult.setText(getString(R.string.glm_ocr_not_run));
         lastDiagnostics = "";
-        glmDiagnostics.setText("No GLM diagnostics yet.");
+        glmDiagnostics.setText(getString(R.string.no_glm_diagnostics_yet));
         refresh();
     }
     private Spinner setting(LinearLayout layout, String name, String[] choices, int initial) {
@@ -245,8 +250,8 @@ public class MainActivity extends Activity {
         InspectorStyle.style(b, InspectorStyle.PAPER); l.addView(b); actions.add(b); return b;
     }
     private void refresh() {
-        models.setText("Model file: " + (model.isFile() ? "imported" : "missing") +
-            "\nVision file: " + (projector.isFile() ? "imported" : "missing"));
+        models.setText(getString(R.string.model_file) + (model.isFile() ? getString(R.string.imported) : getString(R.string.missing)) +
+            getString(R.string.vision_file) + (projector.isFile() ? getString(R.string.imported) : getString(R.string.missing)));
         for (Button b : actions) b.setEnabled(!busy);
         if (ml != null) ml.setEnabled(!busy && bitmap != null);
         if (mlDetail != null) mlDetail.setEnabled(!busy && bitmap != null);
@@ -270,26 +275,26 @@ public class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null || data.getData() == null || busy) return;
         Uri uri = data.getData();
-        if (!"content".equals(uri.getScheme())) { status.setText("Unsupported file source."); return; }
+        if (!"content".equals(uri.getScheme())) { status.setText(getString(R.string.unsupported_file_source)); return; }
         if (request == EXPORT) {
             String report = lastDiagnostics;
             if (report.isEmpty()) return;
-            start("Saving diagnostics…", () -> {
+            start(getString(R.string.saving_diagnostics), () -> {
                 try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
                     if (out == null) throw new IOException("Cannot open diagnostics destination");
                     out.write(report.getBytes(StandardCharsets.UTF_8));
                 }
-                ui(() -> status.setText("Diagnostics saved; no photograph or transcription included."));
+                ui(() -> status.setText(getString(R.string.diagnostics_saved)));
             });
         } else if (request == PHOTO) {
             clearPhoto();
-            start("Preparing photo…", () -> {
+            start(getString(R.string.preparing_photo), () -> {
                 boolean detail = canUseDetail();
                 Bitmap original = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), uri),
                     (decoder, info, source) -> {
                         int w = info.getSize().getWidth(), h = info.getSize().getHeight();
                         if (w <= 0 || h <= 0 || w > 16000 || h > 16000 || (long)w * h > 100_000_000L)
-                            throw new IllegalArgumentException("Image dimensions exceed experiment limits");
+                            throw new IllegalArgumentException(getString(R.string.image_too_large));
                         int[] size = ImageLimits.size(w, h, detail ? ML_MAX_EDGE : 2048,
                             detail ? ML_MAX_PIXELS : 2048L * 2048);
                         decoder.setTargetSize(size[0], size[1]);
@@ -302,69 +307,69 @@ public class MainActivity extends Activity {
                 try {
                     ModelFiles.requireSpace(session, 32 * MIB);
                     try (OutputStream out = new FileOutputStream(tmp)) {
-                        if (!next.compress(Bitmap.CompressFormat.PNG, 100, out)) throw new IOException("Image encode failed");
+                        if (!next.compress(Bitmap.CompressFormat.PNG, 100, out)) throw new IOException(getString(R.string.image_encode_failed));
                     }
-                    if (cancelled) throw new InterruptedIOException("Cancelled");
+                    if (cancelled) throw new InterruptedIOException(getString(R.string.cancelled));
                     Files.move(tmp.toPath(), image.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                     ui(() -> {
                         if (cancelled) { image.delete(); return; }
                         bitmap = next;
                         detailBitmap = original;
                         preview.setPhoto(next);
-                        status.setText("Image ready: " + next.getWidth() + " × " + next.getHeight()
-                            + (MlEngine.available() ? " (high detail: " + original.getWidth() + " × " + original.getHeight()
-                                + (detail ? ")" : "; memory-limited to fast resolution)") : ""));
+                        status.setText(getString(R.string.image_ready) + next.getWidth() + " × " + next.getHeight()
+                            + (MlEngine.available() ? getString(R.string.high_detail) + original.getWidth() + " × " + original.getHeight()
+                                + (detail ? ")" : getString(R.string.low_memory_resolution)) : ""));
                     });
                 } finally { tmp.delete(); }
             });
         } else if (request == MODEL || request == VISION) {
-            start("Copying and verifying model (may take a while)…", () -> {
+            start(getString(R.string.copying_model), () -> {
                 try (InputStream in = getContentResolver().openInputStream(uri)) {
-                    if (in == null) throw new IOException("Cannot open selected file");
+                    if (in == null) throw new IOException(getString(R.string.cannot_open_selected_file));
                     ModelFiles.copyVerified(in, request == MODEL ? model : projector,
                         request == MODEL ? MODEL_HASH : VISION_HASH,
                         request == MODEL ? MODEL_MAX : VISION_MAX, () -> cancelled);
                 }
-                ui(() -> status.setText("Model verified and imported."));
+                ui(() -> status.setText(getString(R.string.model_verified_and_imported)));
             });
         }
     }
     @FunctionalInterface interface Job { void run() throws Exception; }
     private void ui(Runnable r) { runOnUiThread(() -> { if (!destroyed) r.run(); }); }
-    private void requestCancel() { requestCancel("Cancelled"); }
+    private void requestCancel() { requestCancel(getString(R.string.cancelled)); }
     private void requestCancel(String reason) {
         if (!busy || cancelled) return;
         cancelReason = reason;
         cancelled = true;
         Process p = child;
         if (p != null) p.destroyForcibly();
-        status.setText("Cancelling; waiting for operation to stop…");
+        status.setText(getString(R.string.cancelling));
         refresh();
     }
     private void start(String message, Job job) {
         if (busy) return;
         if (MlEngine.isProcessing() || !ACTIVE_JOB.compareAndSet(false, true)) {
-            status.setText("Previous operation is still stopping; try again shortly.");
-            if ("ML Kit: running".contentEquals(mlResult.getText())) mlResult.setText("ML Kit: no completed result");
-            if ("GLM-OCR: running".contentEquals(glmResult.getText())) glmResult.setText("GLM-OCR: no completed result");
+            status.setText(getString(R.string.task_stopping));
+            if (getString(R.string.ml_kit_running).contentEquals(mlResult.getText())) mlResult.setText(getString(R.string.ml_kit_no_completed_result));
+            if (getString(R.string.glm_ocr_running).contentEquals(glmResult.getText())) glmResult.setText(getString(R.string.glm_ocr_no_completed_result));
             return;
         }
-        busy = true; cancelReason = "Cancelled"; cancelled = false; status.setText(message); refresh();
+        busy = true; cancelReason = getString(R.string.cancelled); cancelled = false; status.setText(message); refresh();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         worker.submit(() -> {
             try { job.run(); }
             catch (Exception e) {
-                ui(() -> status.setText(cancelled ? "Cancelled." : "Failed: " + e.getMessage()));
+                ui(() -> status.setText(cancelled ? getString(R.string.cancelled_status) : getString(R.string.failed) + e.getMessage()));
             } catch (OutOfMemoryError e) {
-                ui(() -> status.setText("Stopped: insufficient memory. Close other apps or use the PWA."));
+                ui(() -> status.setText(getString(R.string.low_memory)));
             } finally {
                 if (destroyed) clearSession(session);
                 ACTIVE_JOB.set(false);
                 ui(() -> {
                     busy = false;
                     if (cancelled) status.setText(cancelReason + ".");
-                    if ("ML Kit: running".contentEquals(mlResult.getText())) mlResult.setText("ML Kit: no completed result");
-                    if ("GLM-OCR: running".contentEquals(glmResult.getText())) glmResult.setText("GLM-OCR: no completed result");
+                    if (getString(R.string.ml_kit_running).contentEquals(mlResult.getText())) mlResult.setText(getString(R.string.ml_kit_no_completed_result));
+                    if (getString(R.string.glm_ocr_running).contentEquals(glmResult.getText())) glmResult.setText(getString(R.string.glm_ocr_no_completed_result));
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     refresh();
                 });
@@ -376,11 +381,11 @@ public class MainActivity extends Activity {
         ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
         am.getMemoryInfo(info);
         long minimum = (initial ? 4096L : 1024L) * MIB;
-        if (info.lowMemory || info.availMem < minimum) throw new IOException("Stopped: insufficient available memory (GLM precaution)");
+        if (info.lowMemory || info.availMem < minimum) throw new IOException(getString(R.string.glm_low_memory));
         PowerManager pm = getSystemService(PowerManager.class);
         if (pm.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE)
-            throw new IOException("Stopped: device thermal throttling; allow it to cool");
-        if (cancelled) throw new InterruptedIOException("Cancelled");
+            throw new IOException(getString(R.string.thermal_stop));
+        if (cancelled) throw new InterruptedIOException(getString(R.string.cancelled));
     }
     private boolean canUseDetail() {
         ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
@@ -390,13 +395,13 @@ public class MainActivity extends Activity {
         return !info.lowMemory && info.availMem >= 512 * MIB && heapFree >= 128 * MIB;
     }
     private void guardMl() throws IOException {
-        if (cancelled) throw new InterruptedIOException("Cancelled");
+        if (cancelled) throw new InterruptedIOException(getString(R.string.cancelled));
         ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
         getSystemService(ActivityManager.class).getMemoryInfo(info);
         if (info.lowMemory || info.availMem < 256 * MIB)
-            throw new IOException("Stopped: insufficient available memory");
+            throw new IOException(getString(R.string.memory_stop));
         if (getSystemService(PowerManager.class).getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE)
-            throw new IOException("Stopped: device thermal throttling; allow it to cool");
+            throw new IOException(getString(R.string.thermal_stop));
     }
     private void runMl() throws Exception { runMl(false, false); }
     private void runMlComparison() throws Exception { runMl(true, true); }
@@ -411,7 +416,7 @@ public class MainActivity extends Activity {
             int[] r = ImageLimits.crop(original.getWidth(), original.getHeight(), crop.left, crop.top, crop.right, crop.bottom);
             Runtime rt = Runtime.getRuntime();
             if (rt.maxMemory() - (rt.totalMemory() - rt.freeMemory()) < 4L * r[2] * r[3] + 32 * MIB)
-                throw new IOException("Not enough memory to crop; try fast mode or reselect a smaller photo");
+                throw new IOException(getString(R.string.crop_low_memory));
             source = Bitmap.createBitmap(original, r[0], r[1], r[2], r[3]);
         }
         int width = source.getWidth(), height = source.getHeight();
@@ -430,7 +435,7 @@ public class MainActivity extends Activity {
                     mlResult.setText("ML Kit — " + totalMs
                         + " ms total (" + ms + " ms OCR, " + input + ")\n\n" + raw);
                     setReading(raw);
-                    status.setText("ML Kit completed. Review the text above.");
+                    status.setText(getString(R.string.ml_complete));
                 });
                 return;
             }
@@ -441,9 +446,9 @@ public class MainActivity extends Activity {
                 Runtime rt = Runtime.getRuntime();
                 long heapFree = rt.maxMemory() - (rt.totalMemory() - rt.freeMemory());
                 if (heapFree < 4L * width * height + 32 * MIB)
-                    throw new IOException("Insufficient memory for enhancement; original reading retained");
+                    throw new IOException(getString(R.string.enhancement_low_memory));
                 String name = sharpen ? "SHARPENED" : "CONTRAST";
-                ui(() -> status.setText("Reading " + name.toLowerCase(java.util.Locale.ROOT) + " variant…"));
+                ui(() -> status.setText(getString(sharpen ? R.string.read_sharpened : R.string.read_contrast)));
                 long prep = SystemClock.elapsedRealtime();
                 Bitmap enhanced = MlImageEnhancement.transform(source, sharpen, () -> cancelled);
                 long prepMs = SystemClock.elapsedRealtime() - prep;
@@ -466,9 +471,9 @@ public class MainActivity extends Activity {
         ui(() -> {
             if (cancelled) return;
             mlResult.setText("ML Kit comparison — " + elapsed + " ms (" + input + ")"
-                + (complete ? "" : " — PARTIAL, more passes pending or stopped")
-                + "\n\n" + raw + "\n\nVerify every reading against the label. No match is not proof of absence.");
-            if (complete) status.setText("ML Kit comparison completed; verify all readings.");
+                + (complete ? "" : getString(R.string.partial_result))
+                + "\n\n" + raw + getString(R.string.compare_warning));
+            if (complete) status.setText(getString(R.string.compare_complete));
         });
     }
     /** Read no more than the existing output budget even if the worker writes concurrently. */
@@ -512,7 +517,7 @@ public class MainActivity extends Activity {
                 if (cancelled) return;
                 status.setText(state);
                 glmDiagnostics.setText(report);
-                if (!raw.isEmpty()) glmResult.setText("GLM-OCR — LIVE PARTIAL; NOT a complete transcription\n\n" + raw);
+                if (!raw.isEmpty()) glmResult.setText(getString(R.string.live_partial) + raw);
             });
         }
         String report(String outcome) {
@@ -541,7 +546,7 @@ public class MainActivity extends Activity {
             long hashStart = SystemClock.elapsedRealtime();
             if (!MODEL_HASH.equals(ModelFiles.hash(model, () -> { run.tick(""); return cancelled; }, MODEL_MAX)) ||
                 !VISION_HASH.equals(ModelFiles.hash(projector, () -> { run.tick(""); return cancelled; }, VISION_MAX)))
-                throw new IOException("Model integrity failed; delete and reimport");
+                throw new IOException(getString(R.string.model_integrity_failed));
             run.hashMs = SystemClock.elapsedRealtime() - hashStart;
             guardResources(true);
             long prepStart = SystemClock.elapsedRealtime();
@@ -555,7 +560,7 @@ public class MainActivity extends Activity {
                 int[] r = ImageLimits.crop(original.getWidth(), original.getHeight(), crop.left, crop.top, crop.right, crop.bottom);
                 Runtime rt = Runtime.getRuntime();
                 if (rt.maxMemory() - (rt.totalMemory() - rt.freeMemory()) < 4L * r[2] * r[3] + 48 * MIB)
-                    throw new IOException("Insufficient heap for crop; select a smaller photo");
+                    throw new IOException(getString(R.string.crop_heap_error));
                 Bitmap region = Bitmap.createBitmap(original, r[0], r[1], r[2], r[3]);
                 Bitmap resized = region;
                 try {
@@ -564,7 +569,7 @@ public class MainActivity extends Activity {
                     ModelFiles.requireSpace(session, 32 * MIB);
                     try (OutputStream stream = new FileOutputStream(cropped)) {
                         if (!resized.compress(Bitmap.CompressFormat.PNG, 100, stream))
-                            throw new IOException("Crop encoding failed");
+                            throw new IOException(getString(R.string.crop_encoding_failed));
                     }
                     run.input = target[0] + " x " + target[1] + ", selected crop";
                     inputFile = cropped;
@@ -602,7 +607,7 @@ public class MainActivity extends Activity {
                     run.tick(readOutput(out));
                 }
             }
-            if (cancelled) throw new InterruptedIOException("Cancelled");
+            if (cancelled) throw new InterruptedIOException(getString(R.string.cancelled));
             guardResources(false);
             if (profile.timedOut(SystemClock.elapsedRealtime() - run.nativeStarted))
                 throw new IOException("Native inference timeout (" + profile.timeoutSeconds + "s)");
@@ -619,9 +624,9 @@ public class MainActivity extends Activity {
             Thread.currentThread().interrupt();
             outcome = "Interrupted";
         } catch (OutOfMemoryError e) {
-            outcome = "Stopped: insufficient app memory";
+            outcome = getString(R.string.stopped_insufficient_app_memory);
         } catch (Exception e) {
-            outcome = "Failed: " + e.getClass().getSimpleName();
+            outcome = getString(R.string.failed) + e.getClass().getSimpleName();
         } finally {
             if (process != null && process.isAlive()) {
                 process.destroyForcibly();
@@ -644,14 +649,14 @@ public class MainActivity extends Activity {
                 if (ok && !cancelled) setReading(reading);
                 lastDiagnostics = report;
                 glmDiagnostics.setText(report);
-                glmResult.setText("GLM-OCR Q8 — " + (ok ? "COMPLETE (verify label)" : "INCOMPLETE / FAILED: " + result)
+                glmResult.setText("GLM-OCR Q8 — " + (ok ? getString(R.string.complete_verify_label) : getString(R.string.incomplete_failed) + result)
                     + "\n\n" + reading);
-                status.setText(ok ? "GLM-OCR completed; verify transcription." : "GLM-OCR: " + result);
+                status.setText(ok ? getString(R.string.glm_complete) : "GLM-OCR: " + result);
             });
         }
     }
     @Override protected void onStop() {
-        requestCancel("Backgrounded; task cancelled");
+        requestCancel(getString(R.string.backgrounded_task_cancelled));
         super.onStop();
     }
     @Override protected void onDestroy() {

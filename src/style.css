@@ -267,3 +267,23 @@ progress {
 	box-shadow: 0 0 0 9999px rgb(0 0 0 / 45%);
 	pointer-events: none;
 }
+.masthead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+}
+.masthead select {
+	width: auto;
+	margin: 0;
+	font-size: 0.94rem;
+	padding: 0.45rem;
+	border-radius: 12px;
+}
+.home header {
+	padding-top: 16px;
+}
+.list-link span:last-child {
+	flex-shrink: 1;
+}

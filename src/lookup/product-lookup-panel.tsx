@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { isValidGtin } from "../barcode/barcode";
+import { t } from "../i18n";
 import { IngredientResults } from "../watchlist/ingredient-results";
 import {
 	LookupError,
@@ -46,7 +47,7 @@ export function ProductLookupPanel({
 			if (session.current) {
 				cancel();
 				setBusy(false);
-				setMessage("Lookup cancelled.");
+				setMessage(t("Lookup cancelled."));
 			}
 		};
 		const visibility = () => {
@@ -64,12 +65,12 @@ export function ProductLookupPanel({
 	async function lookup() {
 		if (!enabled || session.current || !isValidGtin(barcode)) return;
 		if (!lookupBudget.reserve(performance.now())) {
-			setMessage("Please wait before another lookup.");
+			setMessage(t("Please wait before another lookup."));
 			return;
 		}
 		onLookup();
 		setResult(null);
-		setMessage("Looking up product…");
+		setMessage(t("Looking up product…"));
 		setBusy(true);
 		const controller = new AbortController();
 		const active: Session = {
@@ -79,7 +80,7 @@ export function ProductLookupPanel({
 					cancel();
 					lookupBudget.pause(performance.now(), 60000);
 					setBusy(false);
-					setMessage("Lookup timed out. Use label OCR or try later.");
+					setMessage(t("Lookup timed out. Use label OCR or try later."));
 				}
 			}, 15000),
 		};
@@ -90,9 +91,11 @@ export function ProductLookupPanel({
 			setResult(found);
 			setMessage(
 				found.kind === "not-found"
-					? "No record found in the selected database."
+					? t("No record found in the selected database.")
 					: found.kind === "wrong-type"
-						? "The barcode belongs to a different product category in the database. Change product type and try again."
+						? t(
+								"The barcode belongs to a different product category in the database. Change product type and try again.",
+							)
 						: "",
 			);
 		} catch (error) {
@@ -100,12 +103,16 @@ export function ProductLookupPanel({
 			if (error instanceof LookupError && error.kind === "rate-limit") {
 				lookupBudget.pause(performance.now(), 60000);
 				setMessage(
-					"The provider is busy or rate-limiting requests. Wait at least a minute or use the label instead.",
+					t(
+						"The provider is busy or rate-limiting requests. Wait at least a minute or use the label instead.",
+					),
 				);
 			} else {
 				lookupBudget.pause(performance.now(), 60000);
 				setMessage(
-					"Could not retrieve a valid record. The provider or browser may be unavailable. Try later or use the label.",
+					t(
+						"Could not retrieve a valid record. The provider or browser may be unavailable. Try later or use the label.",
+					),
 				);
 			}
 		} finally {
@@ -118,16 +125,18 @@ export function ProductLookupPanel({
 
 	if (!enabled)
 		return (
-			<section aria-label="Product lookup alternatives">
+			<section aria-label={t("Product lookup alternatives")}>
 				<p>
-					Online product lookup is disabled in this build pending provider
-					approval. You can still inspect an ingredient label.
+					{t(
+						"Online product lookup is disabled in this build pending provider approval. You can still inspect an ingredient label.",
+					)}
 				</p>
 				{isValidGtin(barcode) && (
 					<>
 						<p>
-							Open the barcode on an external database website. That site may
-							use cookies; this app does not send your watchlist.
+							{t(
+								"Open the barcode on an external database website. That site may use cookies; this app does not send your watchlist.",
+							)}
 						</p>
 						<ul>
 							<li>
@@ -152,7 +161,7 @@ export function ProductLookupPanel({
 					</>
 				)}
 				<button type="button" onClick={onManual}>
-					Check the physical label instead
+					{t("Check the physical label instead")}
 				</button>
 			</section>
 		);
@@ -160,14 +169,14 @@ export function ProductLookupPanel({
 	const product = result?.kind === "found" ? result.product : null;
 	const source = PROVIDERS[provider];
 	return (
-		<section aria-label="Online product lookup">
-			<h2>Find product</h2>
+		<section aria-label={t("Online product lookup")}>
+			<h2>{t("Find product")}</h2>
 			<p>
-				Only the barcode, app identification and ordinary network metadata are
-				sent to the selected database. Your watchlist and label text stay on
-				this device.
+				{t(
+					"Only the barcode, app identification and ordinary network metadata are sent to the selected database. Your watchlist and label text stay on this device.",
+				)}
 			</p>
-			<label htmlFor="product-provider">Product type</label>
+			<label htmlFor="product-provider">{t("Product type")}</label>
 			<select
 				id="product-provider"
 				value={provider}
@@ -178,15 +187,15 @@ export function ProductLookupPanel({
 						setProvider(selected);
 				}}
 			>
-				<option value="beauty">Cosmetics — Open Beauty Facts</option>
-				<option value="food">Food — Open Food Facts</option>
+				<option value="beauty">{t("Cosmetics — Open Beauty Facts")}</option>
+				<option value="food">{t("Food — Open Food Facts")}</option>
 			</select>
 			<button
 				type="button"
 				disabled={busy || !isValidGtin(barcode)}
 				onClick={lookup}
 			>
-				Look up barcode
+				{t("Look up barcode")}
 			</button>
 			{busy && (
 				<button
@@ -194,21 +203,23 @@ export function ProductLookupPanel({
 					onClick={() => {
 						cancel();
 						setBusy(false);
-						setMessage("Lookup cancelled.");
+						setMessage(t("Lookup cancelled."));
 					}}
 				>
-					Cancel lookup
+					{t("Cancel lookup")}
 				</button>
 			)}
 			<p aria-live="polite">{message}</p>
 			{product && (
 				<div>
-					<h3>{product.name ?? "Unnamed product"}</h3>
+					<h3>{product.name ?? t("Unnamed product")}</h3>
 					{product.brands && <p>{product.brands}</p>}
 					{product.quantity && <p>{product.quantity}</p>}
-					<p>Barcode: {product.code}</p>
 					<p>
-						Source:{" "}
+						{t("Barcode:")} {product.code}
+					</p>
+					<p>
+						{t("Source:")}{" "}
 						<a
 							href={`${source.origin}/product/${product.code}`}
 							target="_blank"
@@ -224,41 +235,46 @@ export function ProductLookupPanel({
 						>
 							ODbL
 						</a>
-						. Record last modified: {product.modified ?? "Unknown"}. This is not
-						a formulation or verification date.
+						{t(". Record last modified:")} {product.modified ?? t("Unknown")}
+						{t(". This is not a formulation or verification date.")}
 					</p>
 					<p>
-						Community-maintained data can be incomplete, incorrect or outdated.
-						Confirm the product variant and current packaging.
+						{t(
+							"Community-maintained data can be incomplete, incorrect or outdated. Confirm the product variant and current packaging.",
+						)}
 					</p>
 					{product.labels.length === 0 && (
 						<p>
-							Insufficient information — no supported ingredient text in this
-							record.
+							{t(
+								"Insufficient information — no supported ingredient text in this record.",
+							)}
 						</p>
 					)}
 					{product.labels.map((label) => (
 						<div key={label.label}>
-							<h4>Ingredient text — {label.label}</h4>
+							<h4>
+								{t("Ingredient text —")} {label.label}
+							</h4>
 							<IngredientResults text={label.text} terms={terms} />
 						</div>
 					))}
 					{product.traces ? (
 						<div>
-							<h4>Database-reported trace information</h4>
+							<h4>{t("Database-reported trace information")}</h4>
 							<IngredientResults text={product.traces} terms={terms} />
 						</div>
 					) : (
 						<p>
-							No usable trace text available. This does not establish absence of
-							traces.
+							{t(
+								"No usable trace text available. This does not establish absence of traces.",
+							)}
 						</p>
 					)}
 				</div>
 			)}
 			{(result || message) && !busy && (
 				<button type="button" onClick={onManual}>
-					Check the physical label instead
+					{t("Check the physical label instead")}
 				</button>
 			)}
 		</section>

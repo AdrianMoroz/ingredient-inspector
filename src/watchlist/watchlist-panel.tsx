@@ -1,4 +1,5 @@
 import { useState } from "preact/hooks";
+import { t } from "../i18n";
 import {
 	addTerm,
 	MAX_TERM_LENGTH,
@@ -17,24 +18,30 @@ export function WatchlistPanel({
 	const [error, setError] = useState("");
 	const invalid = watchlist.status === "invalid";
 	return (
-		<section aria-label="Personal watchlist">
-			<h2 tabIndex={-1}>My watchlist</h2>
+		<section aria-label={t("Personal watchlist")}>
+			<h2 tabIndex={-1}>{t("My watchlist")}</h2>
 			<p>
-				Enter the ingredient names you want to find. Add alternate spellings or
-				names separately.
+				{t(
+					"Enter the ingredient names you want to find. Add alternate spellings or names separately.",
+				)}
 			</p>
 			<p>
-				Saved in this browser only, not encrypted. Clearing site data or using a
-				different browser may remove or hide your list.
+				{t(
+					"Saved in this browser only, not encrypted. Clearing site data or using a different browser may remove or hide your list.",
+				)}
 			</p>
 			{watchlist.status === "unavailable" && (
 				<p role="alert">
-					Browser storage is unavailable. Changes may be lost when you leave.
+					{t(
+						"Browser storage is unavailable. Changes may be lost when you leave.",
+					)}
 				</p>
 			)}
 			{invalid && (
 				<p role="alert">
-					Saved watchlist could not be read. Reset it before adding ingredients.
+					{t(
+						"Saved watchlist could not be read. Reset it before adding ingredients.",
+					)}
 				</p>
 			)}
 			<form
@@ -46,28 +53,30 @@ export function WatchlistPanel({
 						setError("");
 					} catch (err) {
 						setError(
-							err instanceof Error ? err.message : "Could not add ingredient.",
+							err instanceof Error
+								? err.message
+								: t("Could not add ingredient."),
 						);
 					}
 				}}
 			>
-				<label htmlFor="watch-term">Ingredient name</label>
+				<label htmlFor="watch-term">{t("Ingredient name")}</label>
 				<input
 					id="watch-term"
 					value={entry}
 					maxLength={MAX_TERM_LENGTH}
-					placeholder="e.g. Geraniol"
+					placeholder={t("e.g. Geraniol")}
 					autoComplete="off"
 					disabled={invalid}
 					onInput={(event) => setEntry(event.currentTarget.value)}
 				/>
 				<button type="submit" disabled={invalid}>
-					Add ingredient
+					{t("Add ingredient")}
 				</button>
 				{error && <p role="alert">{error}</p>}
 			</form>
 			{watchlist.terms.length === 0 ? (
-				<p>No ingredients added yet.</p>
+				<p>{t("No ingredients added yet.")}</p>
 			) : (
 				<ul class="watchlist">
 					{watchlist.terms.map((term) => (
@@ -75,12 +84,12 @@ export function WatchlistPanel({
 							<span>{term}</span>
 							<button
 								type="button"
-								aria-label={`Remove ${term}`}
+								aria-label={t("Remove {0}", term)}
 								onClick={() =>
 									onChange(watchlist.terms.filter((item) => item !== term))
 								}
 							>
-								Remove
+								{t("Remove")}
 							</button>
 						</li>
 					))}
@@ -90,13 +99,13 @@ export function WatchlistPanel({
 				<button
 					type="button"
 					onClick={() => {
-						if (window.confirm("Clear all saved ingredients?")) {
+						if (window.confirm(t("Clear all saved ingredients?"))) {
 							onChange([]);
 							setError("");
 						}
 					}}
 				>
-					Reset watchlist
+					{t("Reset watchlist")}
 				</button>
 			)}
 		</section>

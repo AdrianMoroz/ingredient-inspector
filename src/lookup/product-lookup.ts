@@ -1,4 +1,5 @@
 import { isValidGtin } from "../barcode/barcode";
+import { t } from "../i18n";
 import { MAX_LABEL_LENGTH } from "../watchlist/watchlist";
 
 export const PROVIDERS = {
@@ -111,10 +112,10 @@ export function parseProduct(
 	}
 	const labels: ProductRecord["labels"] = [];
 	for (const [field, label] of [
-		["ingredients_text", "Database default"],
-		["ingredients_text_lt", "Lithuanian"],
-		["ingredients_text_pl", "Polish"],
-		["ingredients_text_en", "English"],
+		["ingredients_text", t("Database default")],
+		["ingredients_text_lt", t("Lithuanian")],
+		["ingredients_text_pl", t("Polish")],
+		["ingredients_text_en", t("English")],
 	] as const) {
 		const value = text(product[field], MAX_LABEL_LENGTH);
 		if (value && !labels.some((item) => item.text === value))
