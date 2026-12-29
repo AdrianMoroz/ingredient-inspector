@@ -1,0 +1,38 @@
+name: Android Vulkan device probe
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/android-vulkan-device-probe.yml"
+      - "experiments/android-vulkan-probe/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-vulkan-device-probe-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare Android SDK and shader compiler
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;29.0.14206865'
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends glslang-tools spirv-tools
+          dpkg-query -W glslang-tools spirv-tools
+      - name: Test, build and inspect standalone unsigned APK
+        run: bash experiments/android-vulkan-probe/build.sh "$RUNNER_TEMP/vulkan-device-probe"
+      - name: Upload unsigned review candidate and diagnostics
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ingredient-vulkan-probe-arm64-unsigned
+          path: |
+            ${{ runner.temp }}/vulkan-device-probe/ingredient-vulkan-probe-arm64-unsigned.apk
+            ${{ runner.temp }}/vulkan-device-probe/reports/
+          if-no-files-found: error
+          retention-days: 7
