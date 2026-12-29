@@ -24,6 +24,7 @@ final class FieldNotes {
         this.host = host;
         this.scroll = scroll;
         this.lab = lab;
+        lab.setTag("inspector-lab");
         this.barcode = barcode;
         storage = host.getSharedPreferences("watchlist", Activity.MODE_PRIVATE);
         list = new Watchlist(storage.getStringSet("terms", Collections.emptySet()));

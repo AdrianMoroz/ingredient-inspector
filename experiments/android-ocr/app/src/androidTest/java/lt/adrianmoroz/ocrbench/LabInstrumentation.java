@@ -96,20 +96,39 @@ public class LabInstrumentation extends Instrumentation {
         java.lang.reflect.Field field = MainActivity.class.getDeclaredField("notes");
         field.setAccessible(true);
         FieldNotes notes = (FieldNotes) field.get(activity);
+        awaitScreen(activity, "inspector-home");
         runOnMainSync(notes::openLab);
-        waitForIdleSync();
-        // Exercise Android dispatch instead of calling the on-screen button.
-        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
-        long deadline = android.os.SystemClock.uptimeMillis() + 5000;
-        while (android.os.SystemClock.uptimeMillis() < deadline) {
-            java.util.concurrent.FutureTask<Boolean> home = new java.util.concurrent.FutureTask<>(() ->
-                !activity.isFinishing() && activity.hasWindowFocus()
-                && activity.findViewById(android.R.id.content).findViewWithTag("inspector-home") != null);
-            runOnMainSync(home);
-            if (home.get()) return;
-            android.os.SystemClock.sleep(50);
+        awaitScreen(activity, "inspector-lab");
+
+        // Let the system finish the activity transition before sending a real Back key.
+        android.app.UiAutomation device = getUiAutomation();
+        device.waitForIdle(500, 10000);
+        try (java.io.InputStream result = new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                device.executeShellCommand("input keyevent KEYCODE_BACK"))) {
+            if (result.read() != -1) throw new AssertionError("Unexpected output from input keyevent");
         }
-        throw new AssertionError("System Back did not return from the lab to Home");
+        awaitScreen(activity, "inspector-home");
+    }
+
+    private void awaitScreen(MainActivity activity, String tag) throws Exception {
+        long deadline = android.os.SystemClock.uptimeMillis() + 10000;
+        String observed;
+        do {
+            java.util.concurrent.FutureTask<String> check = new java.util.concurrent.FutureTask<>(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return "activity closed";
+                if (!activity.hasWindowFocus()) return "window lacks focus";
+                android.view.View root = activity.findViewById(android.R.id.content);
+                android.view.View screen = root.findViewWithTag(tag);
+                if (screen == null) return "other screen still attached";
+                if (!screen.isShown() || !screen.isLaidOut()) return "layout pending";
+                return "ready";
+            });
+            runOnMainSync(check);
+            observed = check.get();
+            if ("ready".equals(observed)) return;
+            android.os.SystemClock.sleep(50);
+        } while (android.os.SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("Expected " + tag + " during system Back test: " + observed);
     }
 
     /** Smoke-test the actual native screen without granting camera permission or opening the browser. */
