@@ -3,7 +3,11 @@
 The production PWA and existing CPU Android lab are unchanged. This workflow
 cross-compiles the pinned upstream multimodal worker for ARM64 Android API 29,
 with Vulkan enabled and the same CPU build restrictions as the lab. It uses
-the NDK's headers and system Vulkan loader stub first. Upstream's pinned
+the official Khronos Vulkan-Headers 1.4.372 commit
+`b32b336a4e540ca06c830c48deee337b6f5bca20` for both C and C++ headers and
+retains the NDK's Android API 29 system Vulkan loader stub. The initial NDK-only
+probe failed compiling `ggml-vulkan-types.h`: `vulkan/vulkan.hpp` was absent
+from the NDK headers (version 275). Upstream's pinned
 Shaderc, glslang, SPIRV-Tools and SPIRV-Headers source archive SHA-256 manifest
 is printed in the build log; the upstream build verifies these hashes.
 
