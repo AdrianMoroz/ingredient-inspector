@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { t } from "../i18n";
 import { isSupportedImage, prepareImage } from "../labels/ocr-image";
 import type { DecoderReply, ScanMatch } from "./scanner-protocol";
 
@@ -84,7 +85,7 @@ export function CameraScanner({
 
 	useEffect(() => {
 		const hide = () => {
-			if (current.current) stop("Scanning stopped. Start again to resume.");
+			if (current.current) stop(t("Scanning stopped. Start again to resume."));
 		};
 		const visibility = () => {
 			if (document.hidden) hide();
@@ -102,7 +103,9 @@ export function CameraScanner({
 		if (current.current) return;
 		if (!available || !navigator.mediaDevices?.getUserMedia) {
 			setMessage(
-				"Camera unavailable. Use manual barcode entry. Camera access requires HTTPS or localhost.",
+				t(
+					"Camera unavailable. Use manual barcode entry. Camera access requires HTTPS or localhost.",
+				),
 			);
 			return;
 		}
@@ -112,7 +115,7 @@ export function CameraScanner({
 		setNativeSupported(null);
 		setCameraLabel("");
 		setPhase("starting");
-		setMessage("Requesting rear camera…");
+		setMessage(t("Requesting rear camera…"));
 		const active = () => current.current === session;
 		const fail = (reason: string) => {
 			if (active()) {
@@ -125,7 +128,7 @@ export function CameraScanner({
 			session.timer = window.setTimeout(
 				() =>
 					fail(
-						"Camera permission request timed out. Use manual barcode entry.",
+						t("Camera permission request timed out. Use manual barcode entry."),
 					),
 				30000,
 			);
@@ -208,23 +211,24 @@ export function CameraScanner({
 			for (const track of stream.getVideoTracks()) {
 				track.addEventListener(
 					"ended",
-					() => fail("Camera disconnected. Try again or enter the barcode."),
+					() => fail(t("Camera disconnected. Try again or enter the barcode.")),
 					{ once: true },
 				);
 			}
 			const element = video.current;
 			if (!element || stream.getVideoTracks().length === 0)
-				throw new Error("Camera unavailable");
+				throw new Error(t("Camera unavailable"));
 			element.srcObject = stream;
 			session.timer = window.setTimeout(
-				() => fail("Camera preview timed out. Try again or enter the barcode."),
+				() =>
+					fail(t("Camera preview timed out. Try again or enter the barcode.")),
 				15000,
 			);
 			await element.play();
 			if (!active()) return;
 			window.clearTimeout(session.timer);
 
-			setMessage("Loading local barcode decoder…");
+			setMessage(t("Loading local barcode decoder…"));
 			const worker = new Worker(
 				new URL("./decoder.worker.ts", import.meta.url),
 				{ type: "module" },
@@ -281,12 +285,14 @@ export function CameraScanner({
 					const frame = ctx.getImageData(0, 0, width, height);
 					worker.postMessage(frame, [frame.data.buffer]);
 					session.timer = window.setTimeout(
-						() => fail("Decoder timed out. Try again or enter the barcode."),
+						() => fail(t("Decoder timed out. Try again or enter the barcode.")),
 						15000,
 					);
 				} catch {
 					fail(
-						"Couldn't read the camera frame. Try again or enter the barcode.",
+						t(
+							"Couldn't read the camera frame. Try again or enter the barcode.",
+						),
 					);
 				}
 			}
@@ -296,17 +302,21 @@ export function CameraScanner({
 				const reply = event.data;
 				if (reply.type === "error") {
 					fail(
-						"Barcode decoder failed to load or read a frame. Try again or enter the barcode.",
+						t(
+							"Barcode decoder failed to load or read a frame. Try again or enter the barcode.",
+						),
 					);
 				} else if (reply.type === "ready") {
 					setPhase("scanning");
 					setNativeSupported(reply.native);
 					setMessage(
-						"Centre one barcode, including its blank margins. Hold steady until sharp.",
+						t(
+							"Centre one barcode, including its blank margins. Hold steady until sharp.",
+						),
 					);
 					schedule();
 				} else if (reply.matches.length === 1) {
-					stop("Camera stopped after scan.");
+					stop(t("Camera stopped after scan."));
 					onMatch(reply.matches[0]);
 				} else {
 					// When the full frame contains multiple valid codes, do not
@@ -314,24 +324,26 @@ export function CameraScanner({
 					if (reply.matches.length > 1) {
 						attempts = 0;
 						setMessage(
-							"Multiple barcodes in view. Show only the one you want.",
+							t("Multiple barcodes in view. Show only the one you want."),
 						);
 					} else {
 						attempts++;
 						if (attempts === 8)
 							setMessage(
-								"No barcode detected yet. Move slightly further away, improve lighting, or try a photo.",
+								t(
+									"No barcode detected yet. Move slightly further away, improve lighting, or try a photo.",
+								),
 							);
 					}
 					schedule();
 				}
 			};
 			worker.onerror = () =>
-				fail("Barcode decoder unavailable. Try again or enter the barcode.");
+				fail(t("Barcode decoder unavailable. Try again or enter the barcode."));
 			worker.onmessageerror = () =>
-				fail("Barcode decoder error. Try again or enter the barcode.");
+				fail(t("Barcode decoder error. Try again or enter the barcode."));
 			session.timer = window.setTimeout(
-				() => fail("Decoder timed out. Try again or enter the barcode."),
+				() => fail(t("Decoder timed out. Try again or enter the barcode.")),
 				30000,
 			);
 		} catch (error) {
@@ -339,8 +351,8 @@ export function CameraScanner({
 				error instanceof DOMException && error.name === "NotAllowedError";
 			fail(
 				denied
-					? "Camera permission denied. Use manual barcode entry."
-					: "Couldn't start camera. Try again or enter the barcode.",
+					? t("Camera permission denied. Use manual barcode entry.")
+					: t("Couldn't start camera. Try again or enter the barcode."),
 			);
 		}
 	}
@@ -356,7 +368,9 @@ export function CameraScanner({
 			if (current.current === session) setTorchOn(!torchOn);
 		} catch {
 			if (current.current === session)
-				setMessage("Flashlight unavailable. Try better lighting or a photo.");
+				setMessage(
+					t("Flashlight unavailable. Try better lighting or a photo."),
+				);
 		} finally {
 			if (current.current === session) setTorchPending(false);
 		}
@@ -375,7 +389,7 @@ export function CameraScanner({
 			if (current.current === session) after();
 		} catch {
 			if (current.current === session)
-				setMessage("The camera did not accept that control.");
+				setMessage(t("The camera did not accept that control."));
 		} finally {
 			if (current.current === session) setCameraControlPending(false);
 		}
@@ -384,7 +398,7 @@ export function CameraScanner({
 	async function scanPhoto(file: File) {
 		if (!photoAvailable || current.current) return;
 		if (!isSupportedImage(file)) {
-			setMessage("Choose a JPEG, PNG or WebP image up to 16 MiB.");
+			setMessage(t("Choose a JPEG, PNG or WebP image up to 16 MiB."));
 			return;
 		}
 		const session: Session = { imageAbort: new AbortController() };
@@ -392,19 +406,21 @@ export function CameraScanner({
 		setCandidates([]);
 		setNativeSupported(null);
 		setPhase("photo");
-		setMessage("Preparing barcode photo locally…");
+		setMessage(t("Preparing barcode photo locally…"));
 		const active = () => current.current === session;
 		const fail = () => {
 			if (active())
 				stop(
-					"Could not read the photo. Try a clearer image or enter the barcode manually.",
+					t(
+						"Could not read the photo. Try a clearer image or enter the barcode manually.",
+					),
 				);
 		};
 		session.timer = window.setTimeout(fail, 45000);
 		try {
 			const image = await prepareImage(file, session.imageAbort?.signal, 3600);
 			if (!active()) return;
-			setMessage("Reading barcode photo locally…");
+			setMessage(t("Reading barcode photo locally…"));
 			const worker = new Worker(
 				new URL("./decoder.worker.ts", import.meta.url),
 				{ type: "module" },
@@ -419,13 +435,17 @@ export function CameraScanner({
 				} else if (reply.type === "error") {
 					fail();
 				} else if (reply.matches.length === 1) {
-					stop("Barcode read from photo.");
+					stop(t("Barcode read from photo."));
 					onMatch(reply.matches[0]);
 				} else {
 					stop(
 						reply.matches.length > 1
-							? "Different barcode values found. Compare them with the printed digits before choosing."
-							: "No barcode detected in the photo. Try a sharper, closer photo or enter it manually.",
+							? t(
+									"Different barcode values found. Compare them with the printed digits before choosing.",
+								)
+							: t(
+									"No barcode detected in the photo. Try a sharper, closer photo or enter it manually.",
+								),
 					);
 					setCandidates(reply.matches);
 				}
@@ -445,13 +465,20 @@ export function CameraScanner({
 	}
 
 	return (
-		<section aria-label="Camera barcode scanner">
-			<h2 tabIndex={-1}>Scan barcode</h2>
+		<section aria-label={t("Camera barcode scanner")}>
+			<h2 tabIndex={-1}>{t("Scan barcode")}</h2>
 			<p>
-				Camera frames are processed locally. No photos or video are uploaded.
+				{t(
+					"Camera frames are processed locally. No photos or video are uploaded.",
+				)}
 			</p>
 			<div hidden={phase !== "starting" && phase !== "scanning"}>
-				<video ref={video} muted playsInline aria-label="Live camera preview" />
+				<video
+					ref={video}
+					muted
+					playsInline
+					aria-label={t("Live camera preview")}
+				/>
 			</div>
 			{phase === "idle" ? (
 				<button
@@ -459,15 +486,15 @@ export function CameraScanner({
 					onClick={() => void start()}
 					disabled={!available}
 				>
-					Start camera
+					{t("Start camera")}
 				</button>
 			) : phase === "photo" ? (
-				<button type="button" onClick={() => stop("Photo scan cancelled.")}>
-					Cancel photo scan
+				<button type="button" onClick={() => stop(t("Photo scan cancelled."))}>
+					{t("Cancel photo scan")}
 				</button>
 			) : (
-				<button type="button" onClick={() => stop("Camera stopped.")}>
-					Stop camera
+				<button type="button" onClick={() => stop(t("Camera stopped."))}>
+					{t("Stop camera")}
 				</button>
 			)}
 			{phase === "scanning" && torchSupported && (
@@ -477,12 +504,12 @@ export function CameraScanner({
 					aria-pressed={torchOn}
 					onClick={toggleTorch}
 				>
-					{torchOn ? "Turn flashlight off" : "Turn flashlight on"}
+					{torchOn ? t("Turn flashlight off") : t("Turn flashlight on")}
 				</button>
 			)}
 			{cameras.length > 1 && phase !== "photo" && (
 				<>
-					<label htmlFor="scanner-camera">Camera</label>
+					<label htmlFor="scanner-camera">{t("Camera")}</label>
 					<select
 						id="scanner-camera"
 						value={selectedCamera}
@@ -493,15 +520,15 @@ export function CameraScanner({
 							const id = event.currentTarget.value;
 							setSelectedCamera(id);
 							if (phase === "scanning") {
-								stop("Switching camera…");
+								stop(t("Switching camera…"));
 								void start(id);
 							}
 						}}
 					>
-						<option value="">Automatic rear camera</option>
+						<option value="">{t("Automatic rear camera")}</option>
 						{cameras.map((camera, index) => (
 							<option key={camera.deviceId} value={camera.deviceId}>
-								{camera.label || `Camera ${index + 1}`}
+								{camera.label || t("Camera {0}", index + 1)}
 							</option>
 						))}
 					</select>
@@ -513,17 +540,18 @@ export function CameraScanner({
 					disabled={cameraControlPending || torchPending}
 					onClick={() =>
 						void updateCameraControl({ focusMode: "single-shot" }, () =>
-							setMessage("Refocus requested. Hold the barcode steady."),
+							setMessage(t("Refocus requested. Hold the barcode steady.")),
 						)
 					}
 				>
-					Refocus camera
+					{t("Refocus camera")}
 				</button>
 			)}
 			{phase === "scanning" && zoom && (
 				<>
 					<label htmlFor="scanner-zoom">
-						Camera zoom ({zoom.value.toFixed(1)}×)
+						{t("Camera zoom (")}
+						{zoom.value.toFixed(1)}×)
 					</label>
 					<input
 						id="scanner-zoom"
@@ -544,19 +572,20 @@ export function CameraScanner({
 			)}
 			{nativeSupported !== null && (
 				<p>
-					Decoder:{" "}
+					{t("Decoder:")}{" "}
 					{nativeSupported
-						? "ZXing + browser-native when available"
-						: "ZXing (browser-native unavailable)"}
+						? t("ZXing + browser-native when available")
+						: t("ZXing (browser-native unavailable)")}
 					{phase === "scanning" && cameraLabel ? ` · ${cameraLabel}` : ""}
 				</p>
 			)}
 			{phase === "idle" && candidates.length > 1 && (
 				<fieldset>
-					<legend>Possible barcode values</legend>
+					<legend>{t("Possible barcode values")}</legend>
 					<p>
-						Choose only the value that exactly matches the printed digits, or
-						enter the barcode manually.
+						{t(
+							"Choose only the value that exactly matches the printed digits, or enter the barcode manually.",
+						)}
 					</p>
 					{candidates.map((candidate) => (
 						<button
@@ -564,7 +593,7 @@ export function CameraScanner({
 							type="button"
 							onClick={() => {
 								setCandidates([]);
-								setMessage("Barcode selected from photo.");
+								setMessage(t("Barcode selected from photo."));
 								onMatch(candidate);
 							}}
 						>
@@ -575,12 +604,15 @@ export function CameraScanner({
 			)}
 			{photoAvailable && (
 				<details>
-					<summary>Scan a barcode from a photo</summary>
+					<summary>{t("Scan a barcode from a photo")}</summary>
 					<p>
-						Include the entire barcode with its blank margins. Photos are
-						processed locally.
+						{t(
+							"Include the entire barcode with its blank margins. Photos are processed locally.",
+						)}
 					</p>
-					<label htmlFor="barcode-photo-camera">Take a barcode photo</label>
+					<label htmlFor="barcode-photo-camera">
+						{t("Take a barcode photo")}
+					</label>
 					<input
 						id="barcode-photo-camera"
 						type="file"
@@ -589,7 +621,9 @@ export function CameraScanner({
 						disabled={phase !== "idle"}
 						onChange={onPhoto}
 					/>
-					<label htmlFor="barcode-photo-file">Choose a barcode image</label>
+					<label htmlFor="barcode-photo-file">
+						{t("Choose a barcode image")}
+					</label>
 					<input
 						id="barcode-photo-file"
 						type="file"
@@ -601,8 +635,9 @@ export function CameraScanner({
 			)}
 			{!available && (
 				<p>
-					Live scanning is unavailable in this browser. Enter the barcode
-					manually, scan a photo if available, or use the label text option.
+					{t(
+						"Live scanning is unavailable in this browser. Enter the barcode manually, scan a photo if available, or use the label text option.",
+					)}
 				</p>
 			)}
 			<p aria-live="polite">{message}</p>

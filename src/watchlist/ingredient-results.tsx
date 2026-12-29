@@ -1,4 +1,5 @@
 import { useMemo } from "preact/hooks";
+import { t } from "../i18n";
 import { inspectIngredients } from "./ingredient-match";
 
 export function IngredientResults({
@@ -15,14 +16,14 @@ export function IngredientResults({
 			<h3>
 				{hasText && terms.length
 					? result.found.length === 0
-						? "No matches"
+						? t("No matches")
 						: result.found.length === 1
-							? "1 match"
-							: `${result.found.length} matches`
-					: "Watchlist results"}
+							? t("1 match")
+							: t("{0} matches", result.found.length)
+					: t("Watchlist results")}
 			</h3>
 			{!hasText ? (
-				<p>Insufficient information — no ingredient text to inspect.</p>
+				<p>{t("Insufficient information — no ingredient text to inspect.")}</p>
 			) : (
 				<>
 					<p
@@ -30,19 +31,20 @@ export function IngredientResults({
 						aria-live="polite"
 					>
 						{terms.length === 0
-							? "Add ingredients to your watchlist to check this text."
+							? t("Add ingredients to your watchlist to check this text.")
 							: result.found.length
-								? `Matches found: ${result.found.join(", ")}`
-								: "No watchlist terms detected in the available text."}
+								? t("Matches found: {0}", result.found.join(", "))
+								: t("No watchlist terms detected in the available text.")}
 					</p>
 					{result.truncated && (
 						<p>
-							Text exceeds the inspection limit. Only the first 32,000
-							characters were checked.
+							{t(
+								"Text exceeds the inspection limit. Only the first 32,000 characters were checked.",
+							)}
 						</p>
 					)}
 					<details open>
-						<summary>Text evidence</summary>
+						<summary>{t("Text evidence")}</summary>
 						<p class="text-evidence">
 							{result.spans.map((span, index) => (
 								<span key={span.start}>
@@ -59,11 +61,11 @@ export function IngredientResults({
 				</>
 			)}
 			<p>
-				<strong>Check the package</strong>
+				<strong>{t("Check the package")}</strong>
 				<br />
-				Text matching only. Labels, OCR and aliases may be incomplete or
-				incorrect. No match is not proof of absence. Always check the current
-				packaging.
+				{t(
+					"Text matching only. Labels, OCR and aliases may be incomplete or incorrect. No match is not proof of absence. Always check the current packaging.",
+				)}
 			</p>
 		</div>
 	);

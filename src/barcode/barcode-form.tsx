@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { expandUpce, isValidGtin } from "./barcode";
 
 export function BarcodeForm({
@@ -18,12 +19,12 @@ export function BarcodeForm({
 					event.preventDefault();
 					setResult(
 						isValidGtin(barcode.trim())
-							? "Valid GTIN check digit. No product lookup performed."
-							: "Invalid GTIN format or check digit.",
+							? t("Valid GTIN check digit. No product lookup performed.")
+							: t("Invalid GTIN format or check digit."),
 					);
 				}}
 			>
-				<label htmlFor="barcode">Retail barcode (GTIN)</label>
+				<label htmlFor="barcode">{t("Retail barcode (GTIN)")}</label>
 				<input
 					id="barcode"
 					inputMode="numeric"
@@ -35,7 +36,7 @@ export function BarcodeForm({
 						setResult(null);
 					}}
 				/>
-				<button type="submit">Validate barcode</button>
+				<button type="submit">{t("Validate barcode")}</button>
 				<button
 					type="button"
 					disabled={!/^[0-9]{8}$/.test(barcode.trim())}
@@ -44,12 +45,12 @@ export function BarcodeForm({
 						if (expanded) {
 							setBarcode(expanded);
 							setResult(
-								"UPC-E expanded to UPC-A. No product lookup performed.",
+								t("UPC-E expanded to UPC-A. No product lookup performed."),
 							);
-						} else setResult("Invalid UPC-E number or check digit.");
+						} else setResult(t("Invalid UPC-E number or check digit."));
 					}}
 				>
-					Expand UPC-E (if printed as UPC-E)
+					{t("Expand UPC-E (if printed as UPC-E)")}
 				</button>
 				<button
 					type="button"
@@ -59,10 +60,10 @@ export function BarcodeForm({
 						setResult(null);
 					}}
 				>
-					Clear barcode
+					{t("Clear barcode")}
 				</button>
 			</form>
-			<p role="status" aria-label="Barcode result">
+			<p role="status" aria-label={t("Barcode result")}>
 				{result}
 			</p>
 		</>

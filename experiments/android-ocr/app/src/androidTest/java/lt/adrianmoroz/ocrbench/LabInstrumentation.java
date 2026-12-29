@@ -51,6 +51,7 @@ public class LabInstrumentation extends Instrumentation {
             });
             runOnMainSync(controls);
             if (!controls.get()) throw new AssertionError("GLM controls or default safety settings invalid");
+            verifySystemBack(lab);
             // Run geometry and preprocessing checks in both the offline and benchmark builds.
             int[] size = ImageLimits.size(8000, 6000, 4096, 8_000_000);
             if ((long) size[0] * size[1] > 8_000_000 || size[0] > 4096 || size[1] > 4096)
@@ -91,6 +92,45 @@ public class LabInstrumentation extends Instrumentation {
             if (activity != null) activity.finish();
         }
     }
+    private void verifySystemBack(MainActivity activity) throws Exception {
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField("notes");
+        field.setAccessible(true);
+        FieldNotes notes = (FieldNotes) field.get(activity);
+        awaitScreen(activity, "inspector-home");
+        runOnMainSync(notes::openLab);
+        awaitScreen(activity, "inspector-lab");
+
+        // Let the system finish the activity transition before sending a real Back key.
+        android.app.UiAutomation device = getUiAutomation();
+        device.waitForIdle(500, 10000);
+        try (java.io.InputStream result = new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                device.executeShellCommand("input keyevent KEYCODE_BACK"))) {
+            if (result.read() != -1) throw new AssertionError("Unexpected output from input keyevent");
+        }
+        awaitScreen(activity, "inspector-home");
+    }
+
+    private void awaitScreen(MainActivity activity, String tag) throws Exception {
+        long deadline = android.os.SystemClock.uptimeMillis() + 10000;
+        String observed;
+        do {
+            java.util.concurrent.FutureTask<String> check = new java.util.concurrent.FutureTask<>(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return "activity closed";
+                if (!activity.hasWindowFocus()) return "window lacks focus";
+                android.view.View root = activity.findViewById(android.R.id.content);
+                android.view.View screen = root.findViewWithTag(tag);
+                if (screen == null) return "other screen still attached";
+                if (!screen.isShown() || !screen.isLaidOut()) return "layout pending";
+                return "ready";
+            });
+            runOnMainSync(check);
+            observed = check.get();
+            if ("ready".equals(observed)) return;
+            android.os.SystemClock.sleep(50);
+        } while (android.os.SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("Expected " + tag + " during system Back test: " + observed);
+    }
+
     /** Smoke-test the actual native screen without granting camera permission or opening the browser. */
     private void verifyBarcodeScreen() throws Exception {
         Intent intent = new Intent(getTargetContext(), BarcodeActivity.class);
