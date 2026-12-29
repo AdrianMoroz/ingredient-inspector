@@ -72,3 +72,34 @@ test("production accepts a barcode handoff without querying a provider", async (
 		),
 	).toEqual([]);
 });
+
+test("shows possible OCR errors separately without changing label text", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		localStorage.setItem("ingredient-inspector.language", "en");
+		localStorage.setItem(
+			"ingredient-inspector.watchlist.v1",
+			JSON.stringify({ version: 1, terms: ["Geraniol", "Linalool"] }),
+		);
+	});
+	await page.goto("/");
+	await page.getByRole("button", { name: "Paste or type text" }).click();
+	const label = page.getByLabel("Ingredient text (review and edit)");
+	await label.fill("Aqua, Geraniol, Linaloal, Glycern");
+	await expect(page.getByRole("heading", { name: "1 match" })).toBeVisible();
+	await expect(page.getByText("Possible matches — verify")).toBeVisible();
+	await expect(
+		page.getByText("Watchlist: Linalool · Similar text: Linaloal"),
+	).toBeVisible();
+	await expect(page.locator("mark")).toHaveText("Geraniol");
+	await expect(label).toHaveValue("Aqua, Geraniol, Linaloal, Glycern");
+	await label.fill("Linaloal");
+	await expect(
+		page.getByText("No exact watchlist matches detected."),
+	).toBeVisible();
+	await expect(page.getByText("Possible matches — verify")).toBeVisible();
+	await label.fill("Linalool");
+	await expect(page.getByText("Possible matches — verify")).toHaveCount(0);
+	await expect(page.locator("mark")).toHaveText("Linalool");
+});
