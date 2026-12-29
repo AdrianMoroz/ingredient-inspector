@@ -1,3 +1,4 @@
+import { possibleIngredients } from "./possible-match";
 import { MAX_LABEL_LENGTH, MAX_TERMS, normalizeTerm } from "./watchlist";
 
 type Span = { start: number; end: number };
@@ -42,6 +43,9 @@ export function inspectIngredients(source: string, terms: readonly string[]) {
 		text,
 		found: terms.filter((term) => found.has(term)),
 		spans,
+		possible: truncated
+			? []
+			: possibleIngredients(text, terms.slice(0, MAX_TERMS), found),
 		truncated,
 	};
 }

@@ -1,4 +1,8 @@
 <resources>
+    <string name="possible_matches">"Possible matches — verify"</string>
+    <string name="possible_evidence">"Watchlist: %1$s · Similar text: %2$s"</string>
+    <string name="possible_warning">"Similar spelling only, not a confirmed match. Compare with the packaging."</string>
+    <string name="no_exact_matches">"No exact matches"</string>
     <string name="language">"Language"</string>
     <string name="change_language">"Change language"</string>
     <string name="language_reload_warning">"Switching languages will reload the app and clear the open photo. Your watchlist will be kept."</string>

@@ -1,4 +1,10 @@
 export default {
+	"Possible matches — verify": "Możliwe dopasowania — sprawdź",
+	"Watchlist: {0} · Similar text: {1}": "Na liście: {0} · Podobny tekst: {1}",
+	"Similar spelling only, not a confirmed match. Compare with the packaging.":
+		"Jedynie podobna pisownia, nie potwierdzone dopasowanie. Porównaj z opakowaniem.",
+	"No exact watchlist matches detected.":
+		"Nie znaleziono dokładnych dopasowań do listy.",
 	"Barcode received from a link. No product lookup performed.":
 		"Kod pobrano z linku. Nie wyszukiwano produktu.",
 	"Check a label": "Sprawdź etykietę",

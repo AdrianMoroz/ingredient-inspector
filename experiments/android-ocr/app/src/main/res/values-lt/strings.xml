@@ -1,4 +1,8 @@
 <resources>
+    <string name="possible_matches">"Galimi atitikmenys — patikrinkite"</string>
+    <string name="possible_evidence">"Ieškoma: %1$s · Panašus tekstas: %2$s"</string>
+    <string name="possible_warning">"Tik panaši rašyba, ne patvirtintas atitikmuo. Palyginkite su pakuote."</string>
+    <string name="no_exact_matches">"Tikslių atitikmenų nerasta"</string>
     <string name="language">"Kalba"</string>
     <string name="change_language">"Keisti kalbą"</string>
     <string name="language_reload_warning">"Pakeitus kalbą programėlė bus paleista iš naujo ir atverta nuotrauka bus pašalinta. Sąrašas išliks."</string>

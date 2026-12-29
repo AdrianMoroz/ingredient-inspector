@@ -7,6 +7,7 @@ import {
 } from "preact/hooks";
 import { t } from "../i18n";
 import { inspectIngredients } from "../watchlist/ingredient-match";
+import { PossibleResults } from "../watchlist/ingredient-results";
 import { MAX_LABEL_LENGTH } from "../watchlist/watchlist";
 import { LabelCrop } from "./label-crop";
 import { LabelReview, type ReviewProps } from "./label-review";
@@ -47,19 +48,27 @@ export function LabelOcr({
 	const [region, setRegion] = useState<CropRegion>(FULL_REGION);
 	const [alternate, setAlternate] = useState("");
 	const alternateTooLong = alternate.length > MAX_LABEL_LENGTH;
-	const alternateMatches = useMemo(
+	const alternateResult = useMemo(
 		() =>
 			alternate && !alternateTooLong
-				? inspectIngredients(alternate, terms).found
-				: [],
+				? inspectIngredients(alternate, terms)
+				: null,
 		[alternate, alternateTooLong, terms],
 	);
 	const showAlternate = useMemo(() => {
 		if (!alternate) return false;
 		if (alternateTooLong || text.length > MAX_LABEL_LENGTH) return true;
-		const primary = inspectIngredients(text, terms).found;
-		return alternateMatches.some((term) => !primary.includes(term));
-	}, [alternate, alternateTooLong, alternateMatches, text, terms]);
+		if (!alternateResult) return false;
+		const primary = inspectIngredients(text, terms);
+		return (
+			alternateResult.found.some((term) => !primary.found.includes(term)) ||
+			alternateResult.possible.some(
+				(match) =>
+					!primary.found.includes(match.term) &&
+					!primary.possible.some((item) => item.term === match.term),
+			)
+		);
+	}, [alternate, alternateTooLong, alternateResult, text, terms]);
 	const current = useRef<Session | null>(null);
 
 	const release = useCallback(() => {
@@ -346,12 +355,18 @@ export function LabelOcr({
 								)}
 							</p>
 						)}
-						{alternateMatches.length > 0 && (
+						{alternateResult && alternateResult.found.length > 0 && (
 							<p>
 								{t("Watchlist terms in this separate reading:")}{" "}
-								{alternateMatches.join(", ")}
+								{alternateResult.found.join(", ")}
 								{t(". Verify against the packaging.")}
 							</p>
+						)}
+						{alternateResult && (
+							<PossibleResults
+								text={alternateResult.text}
+								matches={alternateResult.possible}
+							/>
 						)}
 						<p class="text-evidence">{alternate}</p>
 						<button

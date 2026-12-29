@@ -1,4 +1,8 @@
 <resources>
+    <string name="possible_matches">"Możliwe dopasowania — sprawdź"</string>
+    <string name="possible_evidence">"Na liście: %1$s · Podobny tekst: %2$s"</string>
+    <string name="possible_warning">"Jedynie podobna pisownia, nie potwierdzone dopasowanie. Porównaj z opakowaniem."</string>
+    <string name="no_exact_matches">"Brak dokładnych dopasowań"</string>
     <string name="language">"Język"</string>
     <string name="change_language">"Zmień język"</string>
     <string name="language_reload_warning">"Zmiana języka spowoduje ponowne uruchomienie aplikacji i usunięcie otwartego zdjęcia. Lista zostanie zachowana."</string>

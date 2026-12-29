@@ -1,6 +1,40 @@
 import { useMemo } from "preact/hooks";
 import { t } from "../i18n";
 import { inspectIngredients } from "./ingredient-match";
+import type { PossibleMatch } from "./possible-match";
+
+export function PossibleResults({
+	text,
+	matches,
+}: {
+	text: string;
+	matches: readonly PossibleMatch[];
+}) {
+	if (!matches.length) return null;
+	return (
+		<div class="possible-matches" aria-live="polite">
+			<p>
+				<strong>{t("Possible matches — verify")}</strong>
+			</p>
+			<ul>
+				{matches.map((match) => (
+					<li key={match.term}>
+						{t(
+							"Watchlist: {0} · Similar text: {1}",
+							match.term,
+							text.slice(match.start, match.end),
+						)}
+					</li>
+				))}
+			</ul>
+			<p>
+				{t(
+					"Similar spelling only, not a confirmed match. Compare with the packaging.",
+				)}
+			</p>
+		</div>
+	);
+}
 
 export function IngredientResults({
 	text,
@@ -16,7 +50,9 @@ export function IngredientResults({
 			<h3>
 				{hasText && terms.length
 					? result.found.length === 0
-						? t("No matches")
+						? result.possible.length
+							? t("Watchlist results")
+							: t("No matches")
 						: result.found.length === 1
 							? t("1 match")
 							: t("{0} matches", result.found.length)
@@ -34,8 +70,11 @@ export function IngredientResults({
 							? t("Add ingredients to your watchlist to check this text.")
 							: result.found.length
 								? t("Matches found: {0}", result.found.join(", "))
-								: t("No watchlist terms detected in the available text.")}
+								: result.possible.length
+									? t("No exact watchlist matches detected.")
+									: t("No watchlist terms detected in the available text.")}
 					</p>
+					<PossibleResults text={result.text} matches={result.possible} />
 					{result.truncated && (
 						<p>
 							{t(

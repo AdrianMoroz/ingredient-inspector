@@ -182,11 +182,26 @@ final class FieldNotes {
 
     private void results(IngredientCheck check, Runnable previous) {
         int count = check.found.size();
-        LinearLayout root = screen(count == 0 ? host.getString(R.string.no_matches) : count == 1 ? host.getString(R.string.single_match) : host.getString(R.string.match_count, count), previous);
+        LinearLayout root = screen(count == 0
+            ? host.getString(check.possible.isEmpty() ? R.string.no_matches : R.string.no_exact_matches)
+            : count == 1 ? host.getString(R.string.single_match) : host.getString(R.string.match_count, count), previous);
         TextView summary = text(root, count == 0 ? host.getString(R.string.in_the_text_you_entered) : String.join(", ", check.found), 20);
         summary.setBackgroundColor(count == 0 ? TINT : YELLOW);
         int pad = dp(root, 16);
         summary.setPadding(pad, pad, pad, pad);
+        if (!check.possible.isEmpty()) {
+            LinearLayout suggestions = new LinearLayout(host);
+            suggestions.setOrientation(LinearLayout.VERTICAL);
+            suggestions.setBackgroundColor(0xfffff0d5);
+            suggestions.setPadding(pad, pad, pad, pad);
+            root.addView(suggestions);
+            text(suggestions, host.getString(R.string.possible_matches), 20);
+            for (IngredientCheck.Possible match : check.possible) {
+                text(suggestions, host.getString(R.string.possible_evidence, match.term(),
+                    check.text.substring(match.start(), match.end())), 18).setTextIsSelectable(true);
+            }
+            text(suggestions, host.getString(R.string.possible_warning), 17);
+        }
         SpannableString evidence = new SpannableString(check.text);
         for (int[] range : check.spans) {
             evidence.setSpan(new BackgroundColorSpan(YELLOW), range[0], range[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
