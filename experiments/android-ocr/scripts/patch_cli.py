@@ -39,6 +39,12 @@ for anchor, mark in [
     assert source.count(anchor) == 1, f"Upstream stage anchor changed: {mark}"
     indent = anchor[:len(anchor) - len(anchor.lstrip())]
     source = source.replace(anchor, indent + f'ocr_mark("{mark}", 0);\n' + anchor)
+# The private worker receives only one bounded integer via its environment.
+needle = "        mparams.n_threads        = params.cpuparams.n_threads;"
+assert source.count(needle) == 1, "Upstream vision thread configuration changed"
+source = source.replace(needle, """        const int vision_threads = ocr_vision_threads();
+        mparams.n_threads        = vision_threads > 0 ? vision_threads : params.cpuparams.n_threads;
+        ocr_mark("vision_threads", mparams.n_threads);""")
 main = "int main(int argc, char ** argv) {"
 assert source.count(main) == 1, "Upstream main changed"
 source = source.replace(main, main + """
@@ -49,6 +55,7 @@ source = source.replace(main, main + """
             std::strtol(expected_parent, nullptr, 10) != getppid()) {
         return 2;
     }
+    if (ocr_vision_threads() < 0) return 2;
     if (argc == 2 && std::strcmp(argv[1], "--ocr-lab-probe") == 0) return 0;
 #endif
 """)
@@ -64,6 +71,15 @@ static void ocr_mark(const char * stage, int tokens) {
 
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
+static int ocr_vision_threads() {
+    const char * value = std::getenv("OCR_LAB_VISION_THREADS");
+    if (!value) return 0; // Preserve upstream default for non-app CLI usage.
+    for (const int count : {2, 4, 6, 8}) {
+        if (value[0] == '0' + count && value[1] == '\\0') return count;
+    }
+    return -1;
+}
 #ifdef __ANDROID__
 #include <signal.h>
 #include <unistd.h>
