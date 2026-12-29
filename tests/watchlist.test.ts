@@ -6,7 +6,7 @@ import {
 	readWatchlist,
 	WATCHLIST_KEY,
 	writeWatchlist,
-} from "../src/watchlist";
+} from "../src/watchlist/watchlist";
 
 describe("watchlist validation and persistence", () => {
 	it("normalizes whitespace and Unicode, rejects duplicate names", () => {

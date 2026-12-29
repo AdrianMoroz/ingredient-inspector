@@ -4,7 +4,7 @@ import {
 	lookupProduct,
 	parseProduct,
 	productUrl,
-} from "../src/product-lookup";
+} from "../src/lookup/product-lookup";
 
 const code = "4006381333931";
 const product = {

@@ -1,5 +1,5 @@
-import { isValidGtin } from "./barcode";
-import { MAX_LABEL_LENGTH } from "./watchlist";
+import { isValidGtin } from "../barcode/barcode";
+import { MAX_LABEL_LENGTH } from "../watchlist/watchlist";
 
 export const PROVIDERS = {
 	beauty: {

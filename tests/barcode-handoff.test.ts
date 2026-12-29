@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseBarcodeHandoff } from "../src/barcode-handoff";
+import { parseBarcodeHandoff } from "../src/barcode/barcode-handoff";
 
 describe("local barcode handoff", () => {
 	it("retains leading zeros and validates the check digit", () => {

@@ -51,8 +51,8 @@ public final class BarcodeActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        FieldNotes.page(layout);
-        scroll.setBackgroundColor(FieldNotes.PAPER);
+        InspectorStyle.page(layout);
+        scroll.setBackgroundColor(InspectorStyle.PAPER);
         scroll.addView(layout);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
             scroll.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
@@ -63,7 +63,7 @@ public final class BarcodeActivity extends Activity {
         TextView heading = new TextView(this);
         heading.setText("Retail barcode");
         heading.setTextSize(34);
-        heading.setTextColor(FieldNotes.INK);
+        heading.setTextColor(InspectorStyle.INK);
         heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         heading.setAccessibilityHeading(true);
         layout.addView(heading);
@@ -75,7 +75,7 @@ public final class BarcodeActivity extends Activity {
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         layout.addView(status);
         start = button(layout, "Start barcode camera", this::requestCamera);
-        FieldNotes.style(start, FieldNotes.INK);
+        InspectorStyle.style(start, InspectorStyle.INK);
         surface = new SurfaceView(this);
         surface.setContentDescription("Live barcode camera preview");
         surface.setVisibility(View.GONE);
@@ -160,7 +160,7 @@ public final class BarcodeActivity extends Activity {
 
     private Button button(LinearLayout parent, String text, Runnable action) {
         Button b = new Button(this);
-        FieldNotes.style(b, FieldNotes.PAPER);
+        InspectorStyle.style(b, InspectorStyle.PAPER);
         b.setText(text); b.setOnClickListener(v -> action.run()); parent.addView(b); return b;
     }
 

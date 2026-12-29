@@ -4,7 +4,7 @@ import {
 	detectDimensions,
 	detectRegions,
 	MAX_REGIONS,
-} from "../src/paddle-decode";
+} from "../src/labels/paddle-decode";
 
 describe("Paddle model outputs", () => {
 	it("bounds detection size and preserves 32-pixel alignment", () => {

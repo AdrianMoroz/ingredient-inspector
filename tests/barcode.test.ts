@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isValidGtin } from "../src/barcode";
+import { isValidGtin } from "../src/barcode/barcode";
 
 describe("isValidGtin", () => {
 	it.each(["4006381333931", "96385074", "036000291452", "00012345600012"])(

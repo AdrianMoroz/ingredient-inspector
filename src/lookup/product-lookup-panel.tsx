@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { isValidGtin } from "./barcode";
-import { IngredientResults } from "./ingredient-results";
+import { isValidGtin } from "../barcode/barcode";
+import { IngredientResults } from "../watchlist/ingredient-results";
 import {
 	LookupError,
 	type LookupResult,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isValidRetailBarcode } from "../src/barcode";
+import { isValidRetailBarcode } from "../src/barcode/barcode";
 
 describe("retail scanner validation", () => {
 	it.each([

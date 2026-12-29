@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { inspectIngredients } from "../src/ingredient-match";
-import { MAX_LABEL_LENGTH } from "../src/watchlist";
+import { inspectIngredients } from "../src/watchlist/ingredient-match";
+import { MAX_LABEL_LENGTH } from "../src/watchlist/watchlist";
 
 describe("literal Unicode ingredient matching", () => {
 	it("matches case-insensitively with accurate evidence spans", () => {

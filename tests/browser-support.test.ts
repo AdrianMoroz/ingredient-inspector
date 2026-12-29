@@ -3,7 +3,7 @@ import {
 	cleanPageLink,
 	evaluateBrowserSupport,
 	likelyInAppBrowser,
-} from "../src/browser-support";
+} from "../src/platform/browser-support";
 
 const full = {
 	secureContext: true,
