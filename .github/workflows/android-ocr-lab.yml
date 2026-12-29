@@ -66,6 +66,8 @@ jobs:
           tmp="$(mktemp -d)"
           javac -d "$tmp" app/src/main/java/lt/adrianmoroz/ocrbench/ModelFiles.java tests/ModelFilesTest.java
           java -cp "$tmp" lt.adrianmoroz.ocrbench.ModelFilesTest
+          javac -d "$tmp" app/src/main/java/lt/adrianmoroz/ocrbench/GlmProfile.java tests/GlmProfileTest.java
+          java -cp "$tmp" lt.adrianmoroz.ocrbench.GlmProfileTest
           python3 tests/test_apk_inspection.py
       - name: Compile the native OCR worker
         run: |
