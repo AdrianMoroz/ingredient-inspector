@@ -170,4 +170,6 @@
     <string name="backgrounded_task_cancelled">"Backgrounded; task cancelled"</string>
     <string name="photo_description">"Ingredient photo. Drag a rectangle around the entire ingredient list, or use whole photo."</string>
     <string name="compare_complete">"ML Kit comparison completed; verify all readings."</string>
+    <string name="glm_vulkan_lab">GLM performance lab (experimental, Vulkan vision or CPU; unchanged Q8 model)</string>
+    <string name="glm_backend">Vision backend (CPU recommended until tested)</string>
 </resources>

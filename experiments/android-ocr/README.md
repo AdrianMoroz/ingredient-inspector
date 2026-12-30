@@ -183,3 +183,37 @@ APK files, or model weights are committed or included in review artifacts.
 - Google [ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android),
   [terms and privacy](https://developers.google.com/ml-kit/terms). This SDK is
   not an open-source model, and Google documents metrics collection.
+
+### Vulkan vision experiment (ARM64 only, separate unsigned candidate)
+
+The standalone Vulkan probe on the Nord 4 (Adreno 732) verified 128/128
+integer compute results in 207 ms. This does not establish neural-network
+operator support or performance. The separate **Android GLM Vulkan vision
+experiment** workflow packages the existing CPU worker and a second Vulkan
+worker built from the same pinned upstream revision, without changing the
+Q8 model, projector, prompt, crop, or decoding settings. Ordinary builds
+remain CPU-only. No permissions, network services or model downloads are added.
+
+Download the unsigned experiment artifact only from a successful run.
+Verify its SHA256SUMS, then sign the desired APK locally with the existing
+lab signing key. The experiment has the same application IDs and version as
+the existing lab variants, so it is an in-place update when signed with the
+same certificate, not a new independent app. Do not mix offline and benchmark
+variants. This workflow does not use or change the protected signing pipeline.
+
+CPU is the default. Select Vulkan explicitly in the vision backend selector;
+the Vulkan child selects a single Vulkan device or fails, keeping text model
+layers, KV cache and text operation offload on CPU. The projector scheduler
+may still execute unsupported individual operators on CPU. The diagnostics
+confirm projector initialization, not the percentage of GPU operations.
+Existing resource watchdogs, timeout, cancellation, input/output limits,
+hash verification and partial-result handling remain in effect. If a run
+fails, select CPU manually; there is no automatic retry.
+
+For a comparison, use an identical photo, crop, Q8 pair, flash setting, batch
+size and thread settings (4 generation, 8 vision, 4 batch is a useful starting
+point on the Nord 4). Run CPU and Vulkan separately with a cool device,
+record stage timings, minimum available memory, peak thermal status, completion
+and verified ingredient transcription. Keep incomplete results separate.
+A successful CI build is not evidence that the actual GPU inference is stable,
+accurate or faster. Do not promote this experiment before real-device tests.

@@ -170,4 +170,6 @@
     <string name="backgrounded_task_cancelled">"Anulowano po przejściu w tło"</string>
     <string name="photo_description">"Zdjęcie składu. Zaznacz prostokątem cały skład lub użyj całego zdjęcia."</string>
     <string name="compare_complete">"Porównanie ML Kit zakończone. Sprawdź wszystkie odczyty."</string>
+    <string name="glm_vulkan_lab">Testy wydajności GLM (eksperymentalne, Vulkan lub CPU; niezmieniony model Q8)</string>
+    <string name="glm_backend">Procesor obrazu (do czasu testów zalecany CPU)</string>
 </resources>

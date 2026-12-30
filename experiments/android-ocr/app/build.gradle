@@ -33,7 +33,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            keepDebugSymbols += ['**/libocrcli.so']
+            keepDebugSymbols += ['**/libocrcli.so', '**/libocrcli_vulkan.so']
         }
     }
 }

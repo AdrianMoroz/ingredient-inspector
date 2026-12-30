@@ -45,6 +45,32 @@ assert source.count(needle) == 1, "Upstream vision thread configuration changed"
 source = source.replace(needle, """        const int vision_threads = ocr_vision_threads();
         mparams.n_threads        = vision_threads > 0 ? vision_threads : params.cpuparams.n_threads;
         ocr_mark("vision_threads", mparams.n_threads);""")
+needle = "    ggml_backend_load_all();"
+assert source.count(needle) == 1, "Upstream backend initialization changed"
+source = source.replace(needle, needle + """
+    if (ocr_vulkan_vision()) {
+        auto reg = ggml_backend_reg_by_name("Vulkan");
+        if (!reg || ggml_backend_reg_dev_count(reg) != 1) {
+            ocr_mark("vulkan_unavailable", 0);
+            return 3;
+        }
+        auto device = ggml_backend_reg_dev_get(reg, 0);
+        if (!device || (ggml_backend_dev_type(device) != GGML_BACKEND_DEVICE_TYPE_GPU &&
+                        ggml_backend_dev_type(device) != GGML_BACKEND_DEVICE_TYPE_IGPU)) {
+            ocr_mark("vulkan_unavailable", 0);
+            return 3;
+        }
+        params.devices = {nullptr};
+        params.n_gpu_layers = 0;
+        params.no_kv_offload = true;
+        params.no_op_offload = true;
+        params.mmproj_use_gpu = true;
+        params.mmproj_device = device;
+    }
+""")
+needle = "        video_ffmpeg_bin_dir = params.video_ffmpeg_bin_dir;"
+assert source.count(needle) == 1, "Upstream vision initialization changed"
+source = source.replace(needle, '        if (ocr_vulkan_vision()) ocr_mark("vision_vulkan", 0);\n' + needle)
 main = "int main(int argc, char ** argv) {"
 assert source.count(main) == 1, "Upstream main changed"
 source = source.replace(main, main + """
@@ -56,6 +82,8 @@ source = source.replace(main, main + """
         return 2;
     }
     if (ocr_vision_threads() < 0) return 2;
+    const char * gpu = std::getenv("OCR_LAB_VULKAN_VISION");
+    if (gpu && std::strcmp(gpu, "0") != 0 && std::strcmp(gpu, "1") != 0) return 2;
     if (argc == 2 && std::strcmp(argv[1], "--ocr-lab-probe") == 0) return 0;
 #endif
 """)
@@ -72,6 +100,11 @@ static void ocr_mark(const char * stage, int tokens) {
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include "ggml-backend.h"
+static bool ocr_vulkan_vision() {
+    const char * value = std::getenv("OCR_LAB_VULKAN_VISION");
+    return value && std::strcmp(value, "1") == 0;
+}
 static int ocr_vision_threads() {
     const char * value = std::getenv("OCR_LAB_VISION_THREADS");
     if (!value) return 0; // Preserve upstream default for non-app CLI usage.

@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final List<Button> actions = new ArrayList<>();
     private TextView status, models, mlResult, glmResult, glmDiagnostics;
-    private Spinner glmThreads, glmVisionThreads, glmBatchThreads, glmTimeout, glmBatch, glmFlash;
+    private Spinner glmThreads, glmVisionThreads, glmBatchThreads, glmTimeout, glmBatch, glmFlash, glmBackend;
     private Button exportDiagnostics;
     private String lastDiagnostics = "";
     private CropPreview preview;
@@ -188,7 +188,10 @@ public class MainActivity extends Activity {
                 start(getString(R.string.comparing_ml), this::runMlComparison);
             });
         }
-        label(layout, getString(R.string.glm_lab));
+        boolean hasVulkan = new File(getApplicationInfo().nativeLibraryDir, "libocrcli_vulkan.so").canExecute();
+        label(layout, getString(hasVulkan ? R.string.glm_vulkan_lab : R.string.glm_lab));
+        glmBackend = setting(layout, getString(R.string.glm_backend),
+            hasVulkan ? GlmProfile.BACKENDS : new String[]{GlmProfile.CPU}, 0);
         glmThreads = setting(layout, getString(R.string.generation_threads), GlmProfile.THREADS, 1);
         glmVisionThreads = setting(layout, getString(R.string.vision_threads), GlmProfile.THREADS, 1);
         glmBatchThreads = setting(layout, getString(R.string.prompt_batch_threads), GlmProfile.THREADS, 1);
@@ -198,7 +201,7 @@ public class MainActivity extends Activity {
         label(layout, getString(R.string.lab_warning));
         glm = button(layout, getString(R.string.run_glm), () -> {
             GlmProfile profile = new GlmProfile(choice(glmThreads), choice(glmVisionThreads), choice(glmBatchThreads),
-                choice(glmTimeout), choice(glmBatch), choice(glmFlash));
+                choice(glmTimeout), choice(glmBatch), choice(glmFlash), choice(glmBackend));
             setReading("");
             glmResult.setText(getString(R.string.glm_ocr_running));
             lastDiagnostics = "";
@@ -289,7 +292,7 @@ public class MainActivity extends Activity {
         if (ml != null) ml.setEnabled(!busy && bitmap != null);
         if (mlDetail != null) mlDetail.setEnabled(!busy && bitmap != null);
         preview.setEnabled(!busy && bitmap != null);
-        for (Spinner setting : new Spinner[]{glmThreads, glmVisionThreads, glmBatchThreads, glmTimeout, glmBatch, glmFlash})
+        for (Spinner setting : new Spinner[]{glmThreads, glmVisionThreads, glmBatchThreads, glmTimeout, glmBatch, glmFlash, glmBackend})
             setting.setEnabled(!busy);
         exportDiagnostics.setEnabled(!busy && !lastDiagnostics.isEmpty());
         resetCrop.setEnabled(!busy && selectedCrop != null);
@@ -624,7 +627,7 @@ public class MainActivity extends Activity {
             run.preflightMs = SystemClock.elapsedRealtime() - prepStart;
             run.guard(true);
             ModelFiles.requireSpace(session, 4 * MIB);
-            File exe = new File(getApplicationInfo().nativeLibraryDir, "libocrcli.so");
+            File exe = new File(getApplicationInfo().nativeLibraryDir, profile.workerName());
             if (!exe.canExecute()) throw new IOException("Native benchmark executable unavailable");
             List<String> command = new ArrayList<>(java.util.Arrays.asList(exe.getAbsolutePath(),
                 "-m", model.getAbsolutePath(), "--mmproj", projector.getAbsolutePath(),
@@ -633,6 +636,7 @@ public class MainActivity extends Activity {
             ProcessBuilder pb = new ProcessBuilder(command);
             pb.environment().put("OCR_LAB_PARENT_PID", Integer.toString(android.os.Process.myPid()));
             pb.environment().put("OCR_LAB_VISION_THREADS", Integer.toString(profile.visionThreads));
+            pb.environment().put("OCR_LAB_VULKAN_VISION", profile.vulkan() ? "1" : "0");
             pb.redirectOutput(out); pb.redirectError(err);
             run.phase = "Starting native worker";
             run.nativeStarted = SystemClock.elapsedRealtime();
@@ -659,11 +663,15 @@ public class MainActivity extends Activity {
             raw = readOutput(out);
             int code = process.exitValue();
             complete = code == 0 && !raw.trim().isEmpty() && run.nativeProgress.doneMs >= 0
-                && run.nativeProgress.effectiveVisionThreads == profile.visionThreads;
-            outcome = complete ? "Completed" : code != 0
+                && run.nativeProgress.effectiveVisionThreads == profile.visionThreads
+                && run.nativeProgress.confirmsBackend(profile);
+            outcome = complete ? "Completed" : run.nativeProgress.vulkanUnavailable
+                ? "Vulkan device unavailable; select CPU to retry" : code != 0
                 ? "Native exit " + code + " (" + run.nativeProgress.stage + ")"
                 : run.nativeProgress.effectiveVisionThreads != profile.visionThreads
-                    ? "Native vision thread setting not confirmed" : "Empty or incomplete native result";
+                    ? "Native vision thread setting not confirmed"
+                    : !run.nativeProgress.confirmsBackend(profile) ? "Native vision backend not confirmed"
+                    : "Empty or incomplete native result";
         } catch (IOException e) {
             outcome = cancelled ? cancelReason : e.getMessage();
         } catch (InterruptedException e) {

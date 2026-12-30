@@ -13,8 +13,14 @@ final class GlmProfile {
     static final String[] BATCHES = {"Default", "128", "256", "512", "1024"};
     static final String[] FLASH = {"auto", "off", "on"};
     final int threads, visionThreads, batchThreads, timeoutSeconds;
-    final String batch, flash;
+    static final String CPU = "CPU", VULKAN = "Vulkan";
+    static final String[] BACKENDS = {CPU, VULKAN};
+    final String batch, flash, backend;
     GlmProfile(String threads, String visionThreads, String batchThreads, String timeout, String batch, String flash) {
+        this(threads, visionThreads, batchThreads, timeout, batch, flash, CPU);
+    }
+    GlmProfile(String threads, String visionThreads, String batchThreads, String timeout, String batch, String flash, String backend) {
+        this.backend = allowed(backend, BACKENDS);
         this.threads = Integer.parseInt(allowed(threads, THREADS));
         this.visionThreads = Integer.parseInt(allowed(visionThreads, THREADS));
         this.batchThreads = Integer.parseInt(allowed(batchThreads, THREADS));
@@ -30,11 +36,15 @@ final class GlmProfile {
         List<String> args = new ArrayList<>(Arrays.asList("-c", "4096", "-n", "1024",
             "-t", Integer.toString(threads), "-tb", Integer.toString(batchThreads),
             "-ngl", "0", "--no-mmproj-offload", "--temp", "0", "-fa", flash, "--log-disable"));
+        // Vulkan worker explicitly selects only a projector device after registry initialization.
+        if (vulkan()) args.addAll(Arrays.asList("--device", "none", "--no-kv-offload", "--no-op-offload"));
         if (!batch.equals("Default")) args.addAll(Arrays.asList("-b", batch, "-ub", batch));
         return args;
     }
+    boolean vulkan() { return backend.equals(VULKAN); }
+    String workerName() { return vulkan() ? "libocrcli_vulkan.so" : "libocrcli.so"; }
     String description() {
-        return "CPU, " + threads + " generation threads, " + visionThreads + " vision threads, " + batchThreads + " batch threads, batch=" + batch
+        return (vulkan() ? "Vulkan requested (vision only; CPU text), " : "CPU, ") + threads + " generation threads, " + visionThreads + " vision threads, " + batchThreads + " batch threads, batch=" + batch
             + ", flash attention=" + flash + ", timeout=" + timeoutSeconds + "s";
     }
     boolean timedOut(long elapsedMs) { return elapsedMs >= timeoutSeconds * 1000L; }
@@ -64,10 +74,14 @@ final class GlmProfile {
 
     /** Accept only our fixed native markers, never arbitrary stderr or ingredient text. */
     static final class NativeProgress {
-        private static final Pattern MARKER = Pattern.compile("^OCR_LAB (load|media|prefill|vision|decode|generate|first_token|tokens|done|truncated|interrupted|vision_threads) ([0-9]{1,9}) ([0-9]{1,4})$");
+        private static final Pattern MARKER = Pattern.compile("^OCR_LAB (load|media|prefill|vision|decode|generate|first_token|tokens|done|truncated|interrupted|vision_threads|vision_vulkan|vulkan_unavailable) ([0-9]{1,9}) ([0-9]{1,4})$");
         String stage = "Starting native worker";
         long firstTokenMs = -1, loadMs = -1, mediaMs = -1, prefillMs = -1, visionMs = -1, decodeMs = -1, generationMs = -1, doneMs = -1;
         int tokens, effectiveVisionThreads = -1;
+        boolean vulkanInitialized, vulkanUnavailable;
+        boolean confirmsBackend(GlmProfile profile) {
+            return !vulkanUnavailable && vulkanInitialized == profile.vulkan();
+        }
         void parse(String stderr) {
             for (String line : stderr.split("\\r?\\n")) {
                 Matcher match = MARKER.matcher(line);
@@ -81,6 +95,8 @@ final class GlmProfile {
                 }
                 tokens = Math.max(tokens, count);
                 switch (match.group(1)) {
+                    case "vision_vulkan": vulkanInitialized = true; break;
+                    case "vulkan_unavailable": vulkanUnavailable = true; stage = "Vulkan device unavailable"; break;
                     case "load": stage = "Loading model and vision encoder"; loadMs = ms; break;
                     case "media": stage = "Decoding input image"; mediaMs = ms; break;
                     case "prefill": stage = "Processing image and prompt"; prefillMs = ms; break;
@@ -102,6 +118,7 @@ final class GlmProfile {
                 + "\nfirst vision encoding start ms=" + visionMs + "\nfirst media decode start ms=" + decodeMs
                 + "\ngeneration start ms=" + generationMs + "\nfirst token ms=" + firstTokenMs
                 + "\neffective vision threads=" + effectiveVisionThreads
+                + "\nVulkan vision initialized=" + vulkanInitialized + "; unavailable=" + vulkanUnavailable
                 + "\nnative complete ms=" + doneMs + "\nemitted tokens=" + tokens
                 + (doneMs > generationMs && generationMs >= 0
                     ? "\ngeneration tokens/s=" + String.format(java.util.Locale.ROOT, "%.2f", tokens * 1000.0 / (doneMs - generationMs)) : "");
