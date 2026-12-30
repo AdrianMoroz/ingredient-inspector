@@ -3,9 +3,16 @@ on:
   workflow_dispatch:
     inputs:
       candidate_run_id:
-        description: "Successful Android OCR Lab workflow run ID for this exact main commit"
+        description: "Successful manual CPU or Vulkan build run ID for this exact main commit"
         type: string
         required: true
+      candidate_type:
+        description: "CPU-only lab or experimental Vulkan vision lab"
+        type: choice
+        options:
+          - cpu
+          - vulkan
+        default: cpu
       flavor:
         description: "Which personal test package to sign"
         type: choice
@@ -42,6 +49,7 @@ jobs:
           REQUESTED_RUN: ${{ inputs.candidate_run_id }}
           PUBLISH_ACK: ${{ inputs.publish_signed_artifact }}
           FLAVOR: ${{ inputs.flavor }}
+          CANDIDATE_TYPE: ${{ inputs.candidate_type }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_REPOSITORY" == "AdrianMoroz/ingredient-inspector" ]]
@@ -49,6 +57,7 @@ jobs:
           [[ "$PUBLISH_ACK" == "true" ]] || { echo "::error::Signed artifacts are public-repository downloads; explicit acknowledgement required"; exit 1; }
           [[ "$REQUESTED_RUN" =~ ^[1-9][0-9]{0,15}$ ]]
           [[ "$FLAVOR" == benchmark || "$FLAVOR" == offline || "$FLAVOR" == both ]]
+          [[ "$CANDIDATE_TYPE" == cpu || "$CANDIDATE_TYPE" == vulkan ]]
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
@@ -59,6 +68,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_RUN: ${{ inputs.candidate_run_id }}
           FLAVOR: ${{ inputs.flavor }}
+          CANDIDATE_TYPE: ${{ inputs.candidate_type }}
         run: |
           set -euo pipefail
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]]
@@ -70,13 +80,13 @@ jobs:
           gh api "$base/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&status=success&per_page=100" > "$work/ci.json"
           gh api "$base/workflows/android-ocr-full-benchmark.yml/runs?head_sha=$GITHUB_SHA&branch=main&status=success&per_page=100" > "$work/full.json"
           verifier=experiments/android-ocr/scripts/verify_signing_candidate.py
-          meta="$(python3 "$verifier" metadata --run "$work/run.json" --artifacts "$work/artifacts.json" --ci "$work/ci.json" --full "$work/full.json" --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --run-id "$REQUESTED_RUN")"
+          meta="$(python3 "$verifier" metadata --run "$work/run.json" --artifacts "$work/artifacts.json" --ci "$work/ci.json" --full "$work/full.json" --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --run-id "$REQUESTED_RUN" --candidate-type "$CANDIDATE_TYPE")"
           read -r artifact_id archive_sha256 <<< "$meta"
           [[ "$artifact_id" =~ ^[1-9][0-9]*$ && "$archive_sha256" =~ ^[a-f0-9]{64}$ ]]
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 536870912 \
             -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/$base/artifacts/$artifact_id/zip" -o "$work/candidate.zip"
-          hashes="$(python3 "$verifier" archive --zip "$work/candidate.zip" --digest "$archive_sha256" --sha "$GITHUB_SHA" --run-id "$REQUESTED_RUN")"
+          hashes="$(python3 "$verifier" archive --zip "$work/candidate.zip" --digest "$archive_sha256" --sha "$GITHUB_SHA" --run-id "$REQUESTED_RUN" --candidate-type "$CANDIDATE_TYPE")"
           read -r offline_sha256 benchmark_sha256 <<< "$hashes"
           [[ "$offline_sha256" =~ ^[a-f0-9]{64}$ && "$benchmark_sha256" =~ ^[a-f0-9]{64}$ ]]
           {
@@ -91,7 +101,7 @@ jobs:
             printf -- '- [Android build evidence](https://github.com/%s/actions/runs/%s)\n' "$GITHUB_REPOSITORY" "$REQUESTED_RUN"
             printf -- '- Artifact ID: `%s`\n- Archive SHA-256: `%s`\n' "$artifact_id" "$archive_sha256"
             printf -- '- Offline unsigned SHA-256: `%s`\n- Benchmark unsigned SHA-256: `%s`\n' "$offline_sha256" "$benchmark_sha256"
-            printf -- '- Requested flavor: %s\n' "$FLAVOR"
+            printf -- '- Candidate type: %s\n- Requested flavor: %s\n' "$CANDIDATE_TYPE" "$FLAVOR"
             echo "- Successful main-branch PWA CI and full OCR benchmark verified."
             echo "- Signed output will be a downloadable public-repository artifact, not a GitHub Release."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -121,6 +131,7 @@ jobs:
           ARCHIVE_SHA256: ${{ needs.preflight.outputs.archive_sha256 }}
           OFFLINE_SHA256: ${{ needs.preflight.outputs.offline_sha256 }}
           BENCHMARK_SHA256: ${{ needs.preflight.outputs.benchmark_sha256 }}
+          CANDIDATE_TYPE: ${{ inputs.candidate_type }}
         run: |
           set -euo pipefail
           umask 077
@@ -135,14 +146,21 @@ jobs:
           cd "$RUNNER_TEMP/ocr-sign-input"
           # The byte-identical archive was already allowlist-checked in preflight.
           # Extract only the fixed member names, never paths provided by an archive.
+          case "$CANDIDATE_TYPE" in
+            cpu) prefix=ingredient-ocr-lab;;
+            vulkan) prefix=ingredient-ocr-lab-vulkan;;
+            *) exit 1;;
+          esac
           for flavor in offline benchmark; do
-            name="ingredient-ocr-lab-$flavor-arm64-unsigned.apk"
+            name="$prefix-$flavor-arm64-unsigned.apk"
             unzip -p "$zip" "$name" > "$name"
           done
-          printf '%s  %s\n%s  %s\n' "$OFFLINE_SHA256" ingredient-ocr-lab-offline-arm64-unsigned.apk \
-            "$BENCHMARK_SHA256" ingredient-ocr-lab-benchmark-arm64-unsigned.apk | sha256sum --check
+          printf '%s  %s\n%s  %s\n' "$OFFLINE_SHA256" "$prefix-offline-arm64-unsigned.apk" \
+            "$BENCHMARK_SHA256" "$prefix-benchmark-arm64-unsigned.apk" | sha256sum --check
           rm -- "$zip"
       - name: Prepare official Android signing tools
+        env:
+          CANDIDATE_TYPE: ${{ inputs.candidate_type }}
         run: |
           set -euo pipefail
           [[ -x "$JAVA_HOME_17_X64/bin/java" ]]
@@ -154,8 +172,13 @@ jobs:
           if [[ ! -x "$tools/apksigner" || ! -x "$tools/zipalign" ]]; then
             sdkmanager 'build-tools;35.0.0'
           fi
+          case "$CANDIDATE_TYPE" in
+            cpu) prefix=ingredient-ocr-lab;;
+            vulkan) prefix=ingredient-ocr-lab-vulkan;;
+            *) exit 1;;
+          esac
           for flavor in offline benchmark; do
-            apk="$RUNNER_TEMP/ocr-sign-input/ingredient-ocr-lab-$flavor-arm64-unsigned.apk"
+            apk="$RUNNER_TEMP/ocr-sign-input/$prefix-$flavor-arm64-unsigned.apk"
             "$tools/zipalign" -c -P 16 4 "$apk"
             if "$tools/apksigner" verify "$apk"; then
               echo "::error::Input unexpectedly already signed"
@@ -169,6 +192,7 @@ jobs:
           EXPECTED_CERT: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
           REQUESTED_RUN: ${{ inputs.candidate_run_id }}
           FLAVOR: ${{ inputs.flavor }}
+          CANDIDATE_TYPE: ${{ inputs.candidate_type }}
           ARCHIVE_SHA256: ${{ needs.preflight.outputs.archive_sha256 }}
         run: |
           set +x
@@ -188,14 +212,19 @@ jobs:
           tools="$ANDROID_HOME/build-tools/35.0.0"
           out="$RUNNER_TEMP/ocr-signed-output"
           mkdir "$out"
+          case "$CANDIDATE_TYPE" in
+            cpu) prefix=ingredient-ocr-lab;;
+            vulkan) prefix=ingredient-ocr-lab-vulkan;;
+            *) exit 1;;
+          esac
           case "$FLAVOR" in
             offline|benchmark) flavors=("$FLAVOR");;
             both) flavors=(offline benchmark);;
             *) exit 1;;
           esac
           for flavor in "${flavors[@]}"; do
-            input="$RUNNER_TEMP/ocr-sign-input/ingredient-ocr-lab-$flavor-arm64-unsigned.apk"
-            signed="$out/ingredient-ocr-lab-$flavor-arm64.apk"
+            input="$RUNNER_TEMP/ocr-sign-input/$prefix-$flavor-arm64-unsigned.apk"
+            signed="$out/$prefix-$flavor-arm64.apk"
             "$tools/apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias ingredient-ocr-lab \
               --ks-pass env:ANDROID_SIGNING_KEYSTORE_PASSWORD --key-pass env:ANDROID_SIGNING_KEYSTORE_PASSWORD \
               --min-sdk-version 29 --out "$signed" "$input"
@@ -209,12 +238,12 @@ jobs:
           trap - EXIT
           (cd "$out" && sha256sum ./*.apk > SHA256SUMS)
           printf '%s\n' "$EXPECTED_CERT" > "$out/SIGNER-CERT-SHA256.txt"
-          printf 'Source commit: %s\nUnsigned build run: %s\nUnsigned archive SHA-256: %s\nSigning run: %s\n' \
-            "$GITHUB_SHA" "$REQUESTED_RUN" "$ARCHIVE_SHA256" "$GITHUB_RUN_ID" > "$out/BUILD-INFO.txt"
+          printf 'Source commit: %s\nUnsigned build run: %s\nUnsigned archive SHA-256: %s\nSigning run: %s\nCandidate type: %s\n' \
+            "$GITHUB_SHA" "$REQUESTED_RUN" "$ARCHIVE_SHA256" "$GITHUB_RUN_ID" "$CANDIDATE_TYPE" > "$out/BUILD-INFO.txt"
       - name: Upload signed personal candidate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-ocr-arm64-signed-personal-${{ github.run_id }}
+          name: android-ocr-arm64-signed-personal-${{ inputs.candidate_type }}-${{ github.run_id }}
           path: ${{ runner.temp }}/ocr-signed-output/
           if-no-files-found: error
           retention-days: 7
