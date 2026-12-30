@@ -79,6 +79,8 @@ jobs:
           java -cp "$tmp" lt.adrianmoroz.ocrbench.ModelFilesTest
           javac -d "$tmp" app/src/main/java/lt/adrianmoroz/ocrbench/GlmProfile.java tests/GlmProfileTest.java
           java -cp "$tmp" lt.adrianmoroz.ocrbench.GlmProfileTest
+          javac -d "$tmp" app/src/main/java/lt/adrianmoroz/ocrbench/{GlmProfile,GlmNativeOutput}.java tests/GlmNativeOutputTest.java
+          java -cp "$tmp" lt.adrianmoroz.ocrbench.GlmNativeOutputTest
           javac -d "$tmp" app/src/main/java/lt/adrianmoroz/ocrbench/{IngredientCheck,Watchlist}.java tests/IngredientCheckTest.java
           java -cp "$tmp" lt.adrianmoroz.ocrbench.IngredientCheckTest
           python3 tests/test_apk_inspection.py
