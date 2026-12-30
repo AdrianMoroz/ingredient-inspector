@@ -32,6 +32,19 @@ jobs:
           ref: 3c13a6e30951f860e91391cc898ed1407daa3c73
           path: .llama-upstream
           persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: KhronosGroup/Vulkan-Headers
+          ref: b32b336a4e540ca06c830c48deee337b6f5bca20 # Vulkan 1.4.372 headers
+          path: .vulkan-headers
+          persist-credentials: false
+      - name: Verify pinned Vulkan headers
+        run: |
+          set -euo pipefail
+          test "$(git -C .vulkan-headers rev-parse HEAD)" == b32b336a4e540ca06c830c48deee337b6f5bca20
+          test -f "$GITHUB_WORKSPACE/.vulkan-headers/include/vulkan/vulkan.h"
+          test -f "$GITHUB_WORKSPACE/.vulkan-headers/include/vulkan/vulkan.hpp"
+          echo "OCR_VULKAN_HEADERS=$GITHUB_WORKSPACE/.vulkan-headers/include" >> "$GITHUB_ENV"
       - name: Install pinned build tools
         run: |
           set -euo pipefail

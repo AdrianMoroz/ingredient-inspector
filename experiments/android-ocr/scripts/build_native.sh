@@ -28,6 +28,10 @@ readelf -h "$out/libocrcli.so"
 readelf -d "$out/libocrcli.so"
 if [[ "$mode" == dual ]]; then
   sysroot="$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+  headers="$(cd "${OCR_VULKAN_HEADERS:?Pinned Vulkan headers required for dual mode}" && pwd)"
+  test -f "$headers/vulkan/vulkan.h"
+  test -f "$headers/vulkan/vulkan.hpp"
+  test -f "$sysroot/usr/lib/aarch64-linux-android/29/libvulkan.so"
   vkbuild="$src/build-ocr-lab-vulkan-$abi"
   cmake -S "$src" -B "$vkbuild" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
@@ -38,7 +42,7 @@ if [[ "$mode" == dual ]]; then
     -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF \
     -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=OFF \
     -DGGML_VULKAN=ON -DGGML_VULKAN_SHADERC_SHARED=OFF \
-    -DVulkan_INCLUDE_DIR="$sysroot/usr/include" \
+    -DVulkan_INCLUDE_DIR="$headers" \
     -DVulkan_LIBRARY="$sysroot/usr/lib/aarch64-linux-android/29/libvulkan.so"
   cmake --build "$vkbuild" --target llama-mtmd-cli --parallel 2
   install -m 755 "$vkbuild/bin/llama-mtmd-cli" "$out/libocrcli_vulkan.so"
