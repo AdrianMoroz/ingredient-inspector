@@ -1,0 +1,89 @@
+name: Android GLM Vulkan build probe
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/android-glm-vulkan-probe.yml"
+      - "docs/glm-vulkan-feasibility.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: glm-vulkan-probe-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: "2"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 3c13a6e30951f860e91391cc898ed1407daa3c73
+          path: .llama-upstream
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: KhronosGroup/Vulkan-Headers
+          ref: b32b336a4e540ca06c830c48deee337b6f5bca20 # Vulkan 1.4.372 headers
+          path: .vulkan-headers
+          persist-credentials: false
+      - name: Prepare pinned Android toolchain
+        run: |
+          set -euo pipefail
+          ndk="$ANDROID_HOME/ndk/29.0.14206865"
+          if [[ ! -d "$ndk" ]]; then
+            sdkmanager 'ndk;29.0.14206865'
+          fi
+          sysroot="$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          headers="$GITHUB_WORKSPACE/.vulkan-headers/include"
+          test -f "$headers/vulkan/vulkan.h"
+          test -f "$headers/vulkan/vulkan.hpp"
+          echo "PROBE_VULKAN_HEADERS=$headers" >> "$GITHUB_ENV"
+          git -C .vulkan-headers rev-parse HEAD
+          test -f "$sysroot/usr/lib/aarch64-linux-android/29/libvulkan.so"
+          echo "PROBE_NDK=$ndk" >> "$GITHUB_ENV"
+          echo "PROBE_SYSROOT=$sysroot" >> "$GITHUB_ENV"
+          cmake --version
+          ninja --version
+          grep -m 1 '^#define VK_HEADER_VERSION ' "$headers/vulkan/vulkan_core.h"
+      - name: Record pinned shader compiler sources
+        run: |
+          set -euo pipefail
+          git -C .llama-upstream rev-parse HEAD
+          cat .llama-upstream/ggml/src/ggml-vulkan/cmake/shaderc/sources.json
+      - name: Configure separate ARM64 Vulkan worker
+        run: |
+          set -euo pipefail
+          cmake -S .llama-upstream -B "$RUNNER_TEMP/vulkan-probe" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$PROBE_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
+            -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
+            -DGGML_RPC=OFF -DGGML_LLAMAFILE=OFF -DGGML_BACKEND_DL=OFF \
+            -DGGML_CPU_ALL_VARIANTS=OFF -DLLAMA_OPENSSL=OFF \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=OFF \
+            -DGGML_VULKAN=ON -DGGML_VULKAN_SHADERC_SHARED=OFF \
+            -DVulkan_INCLUDE_DIR="$PROBE_VULKAN_HEADERS" \
+            -DVulkan_LIBRARY="$PROBE_SYSROOT/usr/lib/aarch64-linux-android/29/libvulkan.so"
+      - name: Compile upstream worker (not an APK)
+        run: |
+          set -euo pipefail
+          cmake --build "$RUNNER_TEMP/vulkan-probe" --target llama-mtmd-cli --parallel 2
+      - name: Inspect resulting ELF only
+        run: |
+          set -euo pipefail
+          exe="$RUNNER_TEMP/vulkan-probe/bin/llama-mtmd-cli"
+          test -f "$exe"
+          readelf -h "$exe"
+          readelf -d "$exe"
+          readelf -Wl "$exe"
+          readelf -h "$exe" | grep -q AArch64
+          readelf -d "$exe" | grep -F 'Shared library: [libvulkan.so]'
+          echo "Compile-only Vulkan probe passed; no device inference or APK produced." >> "$GITHUB_STEP_SUMMARY"
