@@ -20,13 +20,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends Activity {
-    private static final String MODEL_HASH = "45bc244a6446aff850521dc41f18bc8d7105ad5f0c2c8c28af04e7cc4f4d50b1";
-    private static final String VISION_HASH = "9c4b58e33e316ed142eb5dcb41abec3844d3e6e5dc361ffb782c3fa9d175141f";
-    private static final long MODEL_MAX = 1_100_000_000L, VISION_MAX = 600_000_000L;
-    private static final long OUTPUT_MAX = 262144L;
     private static final int PHOTO = 1, MODEL = 2, VISION = 3, EXPORT = 4;
     private static final long MIB = ModelFiles.MIB;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -363,8 +358,8 @@ public class MainActivity extends Activity {
                 try (InputStream in = getContentResolver().openInputStream(uri)) {
                     if (in == null) throw new IOException(getString(R.string.cannot_open_selected_file));
                     ModelFiles.copyVerified(in, request == MODEL ? model : projector,
-                        request == MODEL ? MODEL_HASH : VISION_HASH,
-                        request == MODEL ? MODEL_MAX : VISION_MAX, () -> cancelled);
+                        request == MODEL ? ModelFiles.GLM_MODEL_HASH : ModelFiles.GLM_VISION_HASH,
+                        request == MODEL ? ModelFiles.GLM_MODEL_MAX : ModelFiles.GLM_VISION_MAX, () -> cancelled);
                 }
                 ui(() -> status.setText(getString(R.string.model_verified_and_imported)));
             });
@@ -501,213 +496,31 @@ public class MainActivity extends Activity {
             if (complete) status.setText(getString(R.string.compare_complete));
         });
     }
-    /** Read no more than the existing output budget even if the worker writes concurrently. */
-    private static String readOutput(File file) throws IOException {
-        if (!file.isFile()) return "";
-        ByteArrayOutputStream data = new ByteArrayOutputStream();
-        try (InputStream input = new FileInputStream(file)) {
-            byte[] buffer = new byte[8192];
-            int n;
-            while ((n = input.read(buffer)) != -1) {
-                if (data.size() + n > OUTPUT_MAX) throw new IOException("Native output exceeded safety limit");
-                data.write(buffer, 0, n);
-            }
-        }
-        return new String(data.toByteArray(), StandardCharsets.UTF_8);
-    }
-
-    private final class GlmRun {
-        final GlmProfile profile;
-        final long started = SystemClock.elapsedRealtime();
-        final GlmProfile.NativeProgress nativeProgress = new GlmProfile.NativeProgress();
-        String phase = "Verifying model hashes", input = "not prepared";
-        long lastUpdate = -1000, preflightMs = -1, hashMs = -1, nativeStarted = -1, nativeMs = -1;
-        long minMemory = Long.MAX_VALUE;
-        int maxThermal = -1;
-        GlmProfile.ResourceSnapshot firstSnapshot;
-        String stopSnapshot = "not triggered";
-        GlmRun(GlmProfile profile) { this.profile = profile; }
-        GlmProfile.ResourceSnapshot sample() {
-            ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
-            getSystemService(ActivityManager.class).getMemoryInfo(info);
-            int thermal = getSystemService(PowerManager.class).getCurrentThermalStatus();
-            GlmProfile.ResourceSnapshot snapshot = new GlmProfile.ResourceSnapshot(
-                info.availMem, info.totalMem, info.threshold, info.lowMemory, thermal);
-            if (firstSnapshot == null) firstSnapshot = snapshot;
-            minMemory = Math.min(minMemory, info.availMem / MIB);
-            maxThermal = Math.max(maxThermal, thermal);
-            return snapshot;
-        }
-        void guard(boolean initial) throws IOException {
-            GlmProfile.ResourceSnapshot snapshot = sample();
-            if (snapshot.stopsForMemory(initial)) {
-                stopSnapshot = "memory; " + snapshot.report(initial) + "; phase=" + phase;
-                throw new IOException(getString(R.string.glm_low_memory));
-            }
-            if (snapshot.thermal >= PowerManager.THERMAL_STATUS_MODERATE) {
-                stopSnapshot = "thermal; " + snapshot.report(initial) + "; phase=" + phase;
-                throw new IOException(getString(R.string.thermal_stop));
-            }
-            if (cancelled) throw new InterruptedIOException(getString(R.string.cancelled));
-        }
-        void tick(String raw) {
-            long now = SystemClock.elapsedRealtime();
-            if (now - lastUpdate < 1000) return;
-            lastUpdate = now;
-            sample();
-            String report = report("RUNNING");
-            String state = phase + " — " + (now - started) / 1000 + "s elapsed";
-            ui(() -> {
-                if (cancelled) return;
-                status.setText(state);
-                glmDiagnostics.setText(report);
-                if (!raw.isEmpty()) glmResult.setText(getString(R.string.live_partial) + raw);
-            });
-        }
-        String report(String outcome) {
-            return "GLM performance lab — Q8, cold process\n"
-                + "ABI=" + android.os.Build.SUPPORTED_ABIS[0] + "; Android API=" + android.os.Build.VERSION.SDK_INT
-                + "; logical CPUs=" + Runtime.getRuntime().availableProcessors() + "\n"
-                + profile.description() + "\ninput=" + input + "\nresult=" + outcome
-                + "\ntotal ms=" + (SystemClock.elapsedRealtime() - started)
-                + "\npreflight / image prep ms=" + preflightMs + "\nhash verification ms=" + hashMs
-                + "\nnative process ms=" + (nativeStarted < 0 ? -1 : nativeMs >= 0 ? nativeMs : SystemClock.elapsedRealtime() - nativeStarted)
-                + "\nminimum available system memory MiB=" + (minMemory == Long.MAX_VALUE ? -1 : minMemory)
-                + "\nmaximum Android thermal status=" + maxThermal
-                + "\ninitial resource snapshot=" + (firstSnapshot == null ? "not sampled" : firstSnapshot.report(true))
-                + "\nresource stop snapshot=" + stopSnapshot + "\n" + nativeProgress.report();
-        }
-    }
-
     private void runGlm(GlmProfile profile) {
-        GlmRun run = new GlmRun(profile);
-        File out = new File(session, "glm.stdout"), err = new File(session, "glm.stderr");
-        File cropped = new File(session, "glm-crop.png");
-        String raw = "", outcome = "Native worker did not complete";
-        boolean complete = false;
-        Process process = null;
-        try {
-            run.guard(true);
-            run.tick("");
-            long hashStart = SystemClock.elapsedRealtime();
-            if (!MODEL_HASH.equals(ModelFiles.hash(model, () -> { run.tick(""); return cancelled; }, MODEL_MAX)) ||
-                !VISION_HASH.equals(ModelFiles.hash(projector, () -> { run.tick(""); return cancelled; }, VISION_MAX)))
-                throw new IOException(getString(R.string.model_integrity_failed));
-            run.hashMs = SystemClock.elapsedRealtime() - hashStart;
-            run.guard(true);
-            long prepStart = SystemClock.elapsedRealtime();
-            run.phase = "Preparing input image";
-            run.tick("");
-            File inputFile = image;
-            run.input = bitmap.getWidth() + " x " + bitmap.getHeight() + ", whole photo";
-            RectF crop = selectedCrop;
-            if (crop != null) {
-                Bitmap original = detailBitmap != null ? detailBitmap : bitmap;
-                int[] r = ImageLimits.crop(original.getWidth(), original.getHeight(), crop.left, crop.top, crop.right, crop.bottom);
-                Runtime rt = Runtime.getRuntime();
-                if (rt.maxMemory() - (rt.totalMemory() - rt.freeMemory()) < 4L * r[2] * r[3] + 48 * MIB)
-                    throw new IOException(getString(R.string.crop_heap_error));
-                Bitmap region = Bitmap.createBitmap(original, r[0], r[1], r[2], r[3]);
-                Bitmap resized = region;
-                try {
-                    int[] target = ImageLimits.size(region.getWidth(), region.getHeight(), 2048, 2048L * 2048);
-                    resized = Bitmap.createScaledBitmap(region, target[0], target[1], true);
-                    ModelFiles.requireSpace(session, 32 * MIB);
-                    try (OutputStream stream = new FileOutputStream(cropped)) {
-                        if (!resized.compress(Bitmap.CompressFormat.PNG, 100, stream))
-                            throw new IOException(getString(R.string.crop_encoding_failed));
-                    }
-                    run.input = target[0] + " x " + target[1] + ", selected crop";
-                    inputFile = cropped;
-                } finally {
-                    if (resized != region) resized.recycle();
-                    if (region != original) region.recycle();
+        new GlmRunner(this, session, image, model, projector, bitmap, detailBitmap, selectedCrop,
+            new GlmRunner.Callbacks() {
+                @Override public boolean cancelled() { return MainActivity.this.cancelled; }
+                @Override public String cancelReason() { return MainActivity.this.cancelReason; }
+                @Override public void childChanged(Process process) { child = process; }
+                @Override public void progress(String state, String report, String raw) {
+                    ui(() -> {
+                        if (cancelled) return;
+                        status.setText(state);
+                        glmDiagnostics.setText(report);
+                        if (!raw.isEmpty()) glmResult.setText(getString(R.string.live_partial) + raw);
+                    });
                 }
-            }
-            run.preflightMs = SystemClock.elapsedRealtime() - prepStart;
-            run.guard(true);
-            ModelFiles.requireSpace(session, 4 * MIB);
-            File exe = new File(getApplicationInfo().nativeLibraryDir, profile.workerName());
-            if (!exe.canExecute()) throw new IOException("Native benchmark executable unavailable");
-            List<String> command = new ArrayList<>(java.util.Arrays.asList(exe.getAbsolutePath(),
-                "-m", model.getAbsolutePath(), "--mmproj", projector.getAbsolutePath(),
-                "--image", inputFile.getAbsolutePath(), "-p", "Text Recognition:"));
-            command.addAll(profile.options());
-            ProcessBuilder pb = new ProcessBuilder(command);
-            pb.environment().put("OCR_LAB_PARENT_PID", Integer.toString(android.os.Process.myPid()));
-            pb.environment().put("OCR_LAB_VISION_THREADS", Integer.toString(profile.visionThreads));
-            pb.environment().put("OCR_LAB_VULKAN_VISION", profile.vulkan() ? "1" : "0");
-            pb.redirectOutput(out); pb.redirectError(err);
-            run.phase = "Starting native worker";
-            run.nativeStarted = SystemClock.elapsedRealtime();
-            process = pb.start();
-            child = process;
-            process.getOutputStream().close();
-            while (!process.waitFor(250, TimeUnit.MILLISECONDS)) {
-                run.guard(false);
-                if (out.length() > OUTPUT_MAX || err.length() > OUTPUT_MAX)
-                    throw new IOException("Native output exceeded safety limit");
-                if (profile.timedOut(SystemClock.elapsedRealtime() - run.nativeStarted))
-                    throw new IOException("Native inference timeout (" + profile.timeoutSeconds + "s)");
-                if (SystemClock.elapsedRealtime() - run.lastUpdate >= 1000) {
-                    run.nativeProgress.parse(readOutput(err));
-                    run.phase = run.nativeProgress.stage;
-                    run.tick(readOutput(out));
+                @Override public void finished(boolean ok, String result, String reading, String report) {
+                    ui(() -> {
+                        if (ok && !cancelled) setReading(reading);
+                        lastDiagnostics = report;
+                        glmDiagnostics.setText(report);
+                        glmResult.setText("GLM-OCR Q8 — " + (ok ? getString(R.string.complete_verify_label) : getString(R.string.incomplete_failed) + result)
+                            + "\n\n" + reading);
+                        status.setText(ok ? getString(R.string.glm_complete) : "GLM-OCR: " + result);
+                    });
                 }
-            }
-            if (cancelled) throw new InterruptedIOException(getString(R.string.cancelled));
-            run.guard(false);
-            if (profile.timedOut(SystemClock.elapsedRealtime() - run.nativeStarted))
-                throw new IOException("Native inference timeout (" + profile.timeoutSeconds + "s)");
-            run.nativeProgress.parse(readOutput(err));
-            raw = readOutput(out);
-            int code = process.exitValue();
-            complete = code == 0 && !raw.trim().isEmpty() && run.nativeProgress.doneMs >= 0
-                && run.nativeProgress.effectiveVisionThreads == profile.visionThreads
-                && run.nativeProgress.confirmsBackend(profile);
-            outcome = complete ? "Completed" : run.nativeProgress.vulkanUnavailable
-                ? "Vulkan device unavailable; select CPU to retry" : code != 0
-                ? "Native exit " + code + " (" + run.nativeProgress.stage + ")"
-                : run.nativeProgress.effectiveVisionThreads != profile.visionThreads
-                    ? "Native vision thread setting not confirmed"
-                    : !run.nativeProgress.confirmsBackend(profile) ? "Native vision backend not confirmed"
-                    : "Empty or incomplete native result";
-        } catch (IOException e) {
-            outcome = cancelled ? cancelReason : e.getMessage();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            outcome = "Interrupted";
-        } catch (OutOfMemoryError e) {
-            outcome = getString(R.string.stopped_insufficient_app_memory);
-        } catch (Exception e) {
-            outcome = getString(R.string.failed) + e.getClass().getSimpleName();
-        } finally {
-            if (process != null && process.isAlive()) {
-                process.destroyForcibly();
-                try { process.waitFor(5, TimeUnit.SECONDS); }
-                catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-            }
-            if (run.nativeStarted >= 0) run.nativeMs = SystemClock.elapsedRealtime() - run.nativeStarted;
-            if (!complete) {
-                try { run.nativeProgress.parse(readOutput(err)); } catch (IOException ignored) {}
-                try { raw = readOutput(out); } catch (IOException ignored) {}
-            }
-            child = null;
-            out.delete(); err.delete(); cropped.delete();
-            run.sample();
-            final boolean ok = complete && !cancelled;
-            final String result = cancelled ? cancelReason : outcome;
-            final String reading = raw;
-            final String report = run.report(result);
-            ui(() -> {
-                if (ok && !cancelled) setReading(reading);
-                lastDiagnostics = report;
-                glmDiagnostics.setText(report);
-                glmResult.setText("GLM-OCR Q8 — " + (ok ? getString(R.string.complete_verify_label) : getString(R.string.incomplete_failed) + result)
-                    + "\n\n" + reading);
-                status.setText(ok ? getString(R.string.glm_complete) : "GLM-OCR: " + result);
-            });
-        }
+            }).run(profile);
     }
     @Override protected void onStop() {
         requestCancel(getString(R.string.backgrounded_task_cancelled));

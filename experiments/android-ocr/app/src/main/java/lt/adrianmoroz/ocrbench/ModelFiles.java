@@ -7,6 +7,9 @@ import java.util.Locale;
 import java.util.function.BooleanSupplier;
 
 final class ModelFiles {
+    static final String GLM_MODEL_HASH = "45bc244a6446aff850521dc41f18bc8d7105ad5f0c2c8c28af04e7cc4f4d50b1";
+    static final String GLM_VISION_HASH = "9c4b58e33e316ed142eb5dcb41abec3844d3e6e5dc361ffb782c3fa9d175141f";
+    static final long GLM_MODEL_MAX = 1_100_000_000L, GLM_VISION_MAX = 600_000_000L;
     static final long MIB = 1024L * 1024L;
     static final long RESERVE = 512 * MIB;
     static void requireSpace(File dir, long bytes) throws IOException {
