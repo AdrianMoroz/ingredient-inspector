@@ -18,6 +18,23 @@ public final class GlmProfileTest {
         check(options.containsAll(List.of("4096", "1024", "-ngl", "0", "--no-mmproj-offload")));
         check(!options.contains("-b") && !options.contains("-ub"));
         check(!standard.timedOut(179999) && standard.timedOut(180000));
+        GlmProfile gpu = new GlmProfile("4", "8", "4", "180", "Default", "auto", GlmProfile.VULKAN);
+        check(gpu.vulkan() && gpu.workerName().equals("libocrcli_vulkan.so"));
+        check(!standard.vulkan() && standard.workerName().equals("libocrcli.so"));
+        check(gpu.options().containsAll(List.of("--device", "none", "-ngl", "0", "--no-kv-offload", "--no-op-offload")));
+        check(!standard.options().contains("--device"));
+        try {
+            new GlmProfile("4", "8", "4", "180", "Default", "auto", "anything");
+            throw new AssertionError("Invalid backend accepted");
+        } catch (IllegalArgumentException expected) {}
+        GlmProfile.NativeProgress backend = new GlmProfile.NativeProgress();
+        check(backend.confirmsBackend(standard) && !backend.confirmsBackend(gpu));
+        backend.parse("OCR_LAB vision_vulkan 15 0\n");
+        check(backend.confirmsBackend(gpu) && !backend.confirmsBackend(standard));
+        check(backend.report().contains("Vulkan vision initialized=true"));
+        backend.parse("OCR_LAB vulkan_unavailable 20 0\n");
+        check(!backend.confirmsBackend(gpu) && !backend.confirmsBackend(standard));
+
         GlmProfile tuned = new GlmProfile("4", "8", "6", "900", "256", "off");
         options = tuned.options();
         check(options.get(options.indexOf("-t") + 1).equals("4") && tuned.visionThreads == 8);

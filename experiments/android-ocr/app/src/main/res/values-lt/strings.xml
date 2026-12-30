@@ -170,4 +170,6 @@
     <string name="backgrounded_task_cancelled">"Perėjus į foną užduotis atšaukta"</string>
     <string name="photo_description">"Sudėties nuotrauka. Pažymėkite visą sudėtį arba naudokite visą nuotrauką."</string>
     <string name="compare_complete">"ML Kit palyginimas baigtas. Patikrinkite visus tekstus."</string>
+    <string name="glm_vulkan_lab">GLM našumo bandymai (eksperimentiniai, Vulkan arba CPU; nepakeistas Q8 modelis)</string>
+    <string name="glm_backend">Vaizdo apdorojimo procesorius (kol kas rekomenduojamas CPU)</string>
 </resources>

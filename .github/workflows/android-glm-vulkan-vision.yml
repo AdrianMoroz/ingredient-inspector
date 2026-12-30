@@ -1,0 +1,150 @@
+name: Android GLM Vulkan vision experiment
+on:
+  pull_request:
+    paths:
+      - "experiments/android-ocr/scripts/patch_cli.py"
+      - "experiments/android-ocr/scripts/build_native.sh"
+      - "experiments/android-ocr/scripts/check_native.py"
+      - "experiments/android-ocr/app/src/main/java/lt/adrianmoroz/ocrbench/GlmProfile.java"
+      - ".github/workflows/android-glm-vulkan-vision.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a]
+    env:
+      ABI: ${{ matrix.abi }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 3c13a6e30951f860e91391cc898ed1407daa3c73
+          path: .llama-upstream
+          persist-credentials: false
+      - name: Install pinned build tools
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          # Hosted runners expose sdkmanager but not necessarily its sibling utilities.
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          if [[ ! -x "$analyzer" ]]; then
+            analyzer="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/apkanalyzer' -print | sort -V | tail -n 1)"
+          fi
+          if [[ ! -x "$analyzer" ]]; then
+            echo "::error::Android SDK apkanalyzer is missing or not executable"
+            exit 1
+          fi
+          echo "APK_ANALYZER=$analyzer" >> "$GITHUB_ENV"
+          dirname "$analyzer" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          if [[ ! -d "$ANDROID_HOME/platforms/android-35" || ! -d "$ANDROID_HOME/build-tools/35.0.0" || ! -d "$ANDROID_HOME/ndk/29.0.14206865" ]]; then
+            sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;29.0.14206865'
+          fi
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-8.9-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab  $RUNNER_TEMP/gradle.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.9/bin" >> "$GITHUB_PATH"
+      - name: Host regression tests
+        working-directory: experiments/android-ocr
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          javac -d "$tmp" app/src/main/java/lt/adrianmoroz/ocrbench/ModelFiles.java tests/ModelFilesTest.java
+          java -cp "$tmp" lt.adrianmoroz.ocrbench.ModelFilesTest
+          javac -d "$tmp" app/src/main/java/lt/adrianmoroz/ocrbench/GlmProfile.java tests/GlmProfileTest.java
+          java -cp "$tmp" lt.adrianmoroz.ocrbench.GlmProfileTest
+          javac -d "$tmp" app/src/main/java/lt/adrianmoroz/ocrbench/{IngredientCheck,Watchlist}.java tests/IngredientCheckTest.java
+          java -cp "$tmp" lt.adrianmoroz.ocrbench.IngredientCheckTest
+          python3 tests/test_apk_inspection.py
+          python3 tests/test_signing_candidate.py
+      - name: Compile the native OCR worker
+        run: |
+          set -euo pipefail
+          bash experiments/android-ocr/scripts/build_native.sh .llama-upstream "$ANDROID_HOME/ndk/29.0.14206865" "$ABI" dual
+          mkdir -p experiments/android-ocr/app/src/main/assets/licenses
+          cp .llama-upstream/LICENSE experiments/android-ocr/app/src/main/assets/licenses/llama.cpp.txt
+      - name: Build non-debuggable candidates and resolve inventory
+        working-directory: experiments/android-ocr
+        run: |
+          set -euo pipefail
+          test -s gradle/verification-metadata.xml
+          test -s app/gradle.lockfile
+          gradle --no-daemon "-PocrLabAbi=$ABI" --dependency-verification strict :app:assembleOfflineRelease :app:assembleBenchmarkRelease :app:lintOfflineRelease :app:lintBenchmarkRelease :app:runtimeInventory
+      - name: Resolve runtime vulnerability report
+        working-directory: experiments/android-ocr
+        run: python3 scripts/scan_inventory.py app/build/reports/runtime-inventory.json app/build/reports/osv-runtime.json
+      - name: Sign ephemeral candidates and inspect merged manifests and ELF files
+        working-directory: experiments/android-ocr
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/lab.jks" -storepass changeit -keypass changeit -alias lab -keyalg RSA -keysize 3072 -validity 30 -dname "CN=CI ephemeral test only"
+          mkdir -p "$RUNNER_TEMP/ocr-lab"
+          for flavor in offline benchmark; do
+            unsigned="app/build/outputs/apk/$flavor/release/app-$flavor-release-unsigned.apk"
+            aligned="$RUNNER_TEMP/$flavor-aligned.apk"
+            signed="$RUNNER_TEMP/ocr-lab/$flavor.apk"
+            "$tools/zipalign" -P 16 -f 4 "$unsigned" "$aligned"
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/lab.jks" --ks-key-alias lab --ks-pass pass:changeit --key-pass pass:changeit --out "$signed" "$aligned"
+            "$tools/apksigner" verify --verbose --print-certs "$signed"
+            python3 scripts/check_apk.py "$APK_ANALYZER" "$tools/aapt2" "$signed" "$flavor" > "app/build/reports/manifest-$flavor.txt"
+            python3 scripts/check_native.py "$signed" "$ABI" dual
+          done
+          (cd "$RUNNER_TEMP/ocr-lab" && sha256sum ./*.apk > SHA256SUMS)
+      - name: Stage unsigned ARM64 release candidates
+        if: matrix.abi == 'arm64-v8a'
+        working-directory: experiments/android-ocr
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          out="$RUNNER_TEMP/unsigned-ocr-candidate"
+          mkdir -p "$out"
+          # The exact aligned inputs were already signed with a disposable key and inspected above.
+          # Never package the disposable signatures or keys.
+          for flavor in offline benchmark; do
+            aligned="$RUNNER_TEMP/$flavor-aligned.apk"
+            candidate="$out/ingredient-ocr-lab-vulkan-$flavor-arm64-unsigned.apk"
+            cp "$aligned" "$candidate"
+            "$tools/zipalign" -c -P 16 4 "$candidate"
+            if "$tools/apksigner" verify "$candidate"; then
+              echo "::error::Unexpected signature in unsigned candidate"
+              exit 1
+            fi
+            python3 scripts/check_apk.py "$APK_ANALYZER" "$tools/aapt2" "$candidate" "$flavor" > "$out/manifest-$flavor.txt"
+            python3 scripts/check_native.py "$candidate" arm64-v8a dual
+          done
+          printf 'Source commit: %s\nUpstream llama.cpp: %s\nWorkflow run: %s\n' "$GITHUB_SHA" '3c13a6e30951f860e91391cc898ed1407daa3c73' "$GITHUB_RUN_ID" > "$out/BUILD-INFO.txt"
+          cp app/build/reports/runtime-inventory.json app/build/reports/osv-runtime.json "$out/"
+          (cd "$out" && sha256sum ./*.apk > SHA256SUMS)
+      - name: Upload unsigned candidate for local signing
+        if: matrix.abi == 'arm64-v8a'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-glm-vulkan-arm64-unsigned-experiment
+          path: ${{ runner.temp }}/unsigned-ocr-candidate/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save review evidence (no APKs)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-glm-vulkan-review-${{ matrix.abi }}
+          path: |
+            experiments/android-ocr/app/build/reports/
+            experiments/android-ocr/app/gradle.lockfile
+            experiments/android-ocr/gradle/verification-metadata.xml
+          if-no-files-found: warn
+          retention-days: 7
